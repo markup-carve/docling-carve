@@ -2,6 +2,12 @@
 
 Install the `http` extra and run `docling-carve serve`. The default bind address is `127.0.0.1`. Set `DOCLING_CARVE_TOKEN` before exposing the service to other clients. `/health` is public; conversion, extraction, capabilities, and schema routes require the configured token.
 
+```sh
+docling-carve serve --host 127.0.0.1 --port 8080
+docling-carve mcp
+docling-carve mcp --root ./incoming
+```
+
 `POST /v1/convert` accepts `{"document": <Docling JSON>, "options": {...}}`. The response follows the report schema and includes base64 image assets. Options match the exporter except filesystem paths are unavailable. Unknown request fields are refused. Clients may lower resource limits; server ceilings prevent them from raising the defaults. Operators can set ceilings with `create_app(limits={...})`.
 
 ```javascript

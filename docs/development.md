@@ -1,6 +1,6 @@
 # Development and release
 
-Build the installed package before running tests:
+Build the installed package before running tests. A source build requires Python and Rust 1.89 or newer:
 
 ```sh
 python -m venv .venv
