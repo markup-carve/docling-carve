@@ -1,0 +1,8 @@
+25: Merge the 0.2 port branch into main; its user-visible changes are cited under #24.
+26: Advance a development engine pin; no separate user-visible change.
+27: Document the Rust build requirement; no installed-package behavior change.
+28: Advance a development engine pin; no separate user-visible change.
+29: Advance a development engine pin; no separate user-visible change.
+30: Update branch references after the 0.2 merge; no user-visible change.
+32: Advance the final prerelease engine pin; no separate user-visible change.
+33: Advance development Carve pins; no separate user-visible change.
