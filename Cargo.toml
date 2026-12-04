@@ -1,6 +1,6 @@
 [package]
 name = "docling-carve-native"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/markup-carve/docling-carve"
@@ -11,4 +11,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 pyo3 = { version = "0.27", features = ["abi3-py310", "extension-module"] }
-carve = { package = "carve-lang", git = "https://github.com/markup-carve/carve-rs", rev = "9c94a72608331979cb4ffff1c620d5b1db95ab08", default-features = false }
+carve = { package = "carve-lang", version = "=0.2.0", default-features = false }

@@ -100,6 +100,16 @@ jobs:
         with:
           name: sdist
           path: dist
+      - name: Verify the reviewed release draft
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          [ "$draft" = true ] || { echo "::error::A draft release is required"; exit 1; }
+          body=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          [ -n "${body//[[:space:]]/}" ] || { echo "::error::Draft notes are empty"; exit 1; }
       - name: Create the release tag after approval
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         shell: bash
@@ -136,19 +146,16 @@ jobs:
         with:
           name: sdist
           path: dist
-      - run: python scripts/release_notes.py "$RELEASE_TAG" release-notes.md
-      - name: Publish release and assets
+      - name: Publish reviewed draft and assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft); then
-            gh release upload "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-            if [ "$draft" = true ]; then
-              gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --draft=false --notes-file release-notes.md
-            fi
-          else
-            gh release create "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$RELEASE_TAG" --notes-file release-notes.md
-          fi
+          draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          [ "$draft" = true ] || { echo "::error::A draft release is required"; exit 1; }
+          body=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+          [ -n "${body//[[:space:]]/}" ] || { echo "::error::Draft notes are empty"; exit 1; }
+          gh release upload "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --draft=false
 env:
   RELEASE_VERSION: ${{ inputs.version }}
   RELEASE_TAG: ${{ inputs.version != '' && inputs.version || github.event_name == 'push' && github.ref_name || '' }}
