@@ -6,8 +6,8 @@
 
 ### Breaking
 
-- Port to Carve 0.2: the native writer is carve-rs `next2` (a Cargo `git` dependency pinned by commit), `ENGINE_VERSION` is `0.2`, and `result.ast` and `--format ast-json` are AST 2.0 trees. Provenance and diagnostic paths follow the 2.0 tree: list items are `/children/N`, table cells `/children/G/children/R/children/C`.
-- Code, table and image captions are captions of the code block, table or image paragraph instead of a 0.1 `figure` node; the rendered HTML keeps its `<figure>` and `<figcaption>`.
+- Port to Carve 0.2: the native writer is the carve-rs 0.2 engine, `ENGINE_VERSION` is `0.2`, and `result.ast` and `--format ast-json` are AST 2.0 trees. Provenance and diagnostic paths follow the 2.0 tree: list items are `/children/N`, table cells `/children/G/children/R/children/C` (#24).
+- Code, table and image captions are captions of the code block, table or image paragraph instead of a 0.1 `figure` node; the rendered HTML keeps its `<figure>` and `<figcaption>` (#24).
 
 ## [0.1.2] - 2026-11-12
 
