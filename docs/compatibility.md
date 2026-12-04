@@ -1,6 +1,6 @@
 # Mapping and compatibility
 
-The adapter uses Docling Core 2.99 or newer within major version 2 and the Carve 0.2 native writer recorded in `Cargo.toml` and `Cargo.lock`. Optional extraction uses Docling 2.133 or newer within major version 2. MCP uses the version 2 SDK (`MCPServer`). CI checks installed wheels and real extraction separately.
+The adapter uses Docling Core 2.99 or newer within major version 2 and the Carve 0.2 native writer recorded in `Cargo.toml` and `Cargo.lock`. The package owns its native wrapper and does not require `carve-py` or a separate Python binding API. Optional extraction uses Docling 2.133 or newer within major version 2. MCP uses the version 2 SDK (`MCPServer`). CI checks installed wheels and real extraction separately.
 
 | Docling content | Carve output | Review conditions |
 | --- | --- | --- |

@@ -2,6 +2,8 @@
 
 `export_docling(document, **options)` returns a `DoclingExport`. `export_json(payload, **options)` validates and loads Docling JSON before calling the same exporter. Neither function runs OCR or downloads extraction models.
 
+`export_json(payload)` accepts a Docling JSON object, string, or bytes. `CarveDocSerializer` and `CarveSerializerProvider` implement Docling's serializer interfaces.
+
 ## Export options
 
 | Option | Default | Purpose |
@@ -23,6 +25,8 @@ JSON loading also accepts `asset_root`, `max_input_bytes` (64000000). A local im
 `result.value` contains source, `result.ast` the converted AST, `result.provenance` references to Docling items and available page geometry, and `result.assets` PNG bytes indexed by content hash. Provenance paths address the converted AST; they are not byte offsets in the emitted source. `result.document` is a Docling snapshot. Object input omits computed fields such as regenerated table grids; stored fields remain available. JSON input preserves its original fields before validated local images are hydrated.
 
 `result.to_dict(include_assets=True)` embeds asset bytes as base64. `include_document=True` includes the source snapshot. The default report includes asset metadata and the converted AST. Reports follow [schema version 1](../python/docling_carve/schemas/report-v1.json).
+
+Reports always set `complete: false`. Conversion checks reading order, nested lists, formatting, table geometry, captions, assets, and available provenance. It cannot establish extraction accuracy, preserve visual layout, or verify downstream rendering. Unsupported roles and normalizations produce diagnostics. The original Docling snapshot retains information outside the Carve mapping.
 
 `result.write_bundle(directory)` stages the artifacts and renames the directory into place. `overwrite=True` only replaces a managed bundle with no unrelated files. `include_document=False` omits the snapshot. `DoclingExportError.result` retains the refused report; strict mode writes no assets.
 
