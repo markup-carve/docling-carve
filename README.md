@@ -1,5 +1,9 @@
 # docling-carve
 
+[![CI](https://img.shields.io/github/actions/workflow/status/markup-carve/docling-carve/ci.yml?branch=main&label=CI)](https://github.com/markup-carve/docling-carve/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/docling-carve)](https://pypi.org/project/docling-carve/)
+[![License](https://img.shields.io/github/license/markup-carve/docling-carve)](LICENSE)
+
 docling-carve converts Docling documents to Carve source and reports with provenance, image assets, and diagnostics for reviewers. Its Python, command-line, HTTP, and MCP interfaces share an exporter and report contract; see the [Carve documentation](https://markup-carve.github.io/carve/) for the language.
 
 ## Install
