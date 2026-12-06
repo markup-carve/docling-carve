@@ -33,7 +33,3 @@ result.write_bundle("report-bundle")
 - [Mapping and compatibility](docs/compatibility.md)
 - [Development and release](docs/development.md)
 - [Report schema](python/docling_carve/schemas/report-v1.json)
-
-## License
-
-[MIT](LICENSE)
