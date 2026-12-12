@@ -12,7 +12,7 @@ Docling exports now use the published [Carve 0.2.1 engine](https://github.com/ma
 
 ### Fixes
 
-- The native adapter uses Carve 0.2.1's parse, render, format, and tree reader calls. The container installs the matching `docling-carve` version.
+- The native adapter uses Carve 0.2.1's parse, render, format, and tree reader calls. The container installs the matching `docling-carve` version ([#37](https://github.com/markup-carve/docling-carve/pull/37)).
 
 ### Improvements
 
