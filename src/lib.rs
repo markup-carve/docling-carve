@@ -1,8 +1,9 @@
-use carve::api::{self, Carve, Options, WriteOptions};
+use carve::api::{
+    self, Carve, FormatOptions, ParseOptions, RenderOptions, TreeReadOptions, WriteOptions,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-// The pinned carve-rs commit still carries the 0.1 crate version, so the Carve language version is stated here.
 const ENGINE_VERSION: &str = "0.2";
 
 fn value_error(error: api::Error) -> PyErr {
@@ -12,7 +13,7 @@ fn value_error(error: api::Error) -> PyErr {
 /// The canonical Carve source of an AST 2.0 tree given as JSON (`decodeTree`, then `write`).
 #[pyfunction]
 fn render_ast_json(source: &str) -> PyResult<String> {
-    let tree = api::decode_tree(source).map_err(value_error)?;
+    let tree = api::decode_tree(source, &TreeReadOptions::default()).map_err(value_error)?;
     Carve::new()
         .write(&tree, &WriteOptions::default())
         .map_err(value_error)
@@ -21,20 +22,20 @@ fn render_ast_json(source: &str) -> PyResult<String> {
 /// The AST 2.0 tree of a Carve source, encoded as JSON (`parse`, then `encodeTree`).
 #[pyfunction]
 fn parse_json(source: &str) -> PyResult<String> {
-    let tree = api::parse(source, &Options::default()).map_err(value_error)?;
+    let tree = api::parse(source, &ParseOptions::default()).map_err(value_error)?;
     Ok(api::encode_tree(&tree))
 }
 
 #[pyfunction]
 fn to_html(source: &str) -> PyResult<String> {
-    api::render(source, &Options::default()).map_err(value_error)
+    api::render(source, &RenderOptions::default()).map_err(value_error)
 }
 
 /// The canonical spelling of a Carve source (`format`).
 #[pyfunction]
 fn to_carve(source: &str) -> PyResult<String> {
     Carve::new()
-        .format(source, &WriteOptions::default())
+        .format(source, &FormatOptions::default())
         .map_err(value_error)
 }
 

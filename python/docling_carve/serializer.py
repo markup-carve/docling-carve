@@ -47,7 +47,7 @@ class CarveDocSerializer(BaseDocSerializer):
         node = {"type": kind, "children": [{"type": "text", "value": text}], **fields}
         ast = {
             "type": "document",
-            "astVersion": "2.0",
+            "astVersion": "3.0",
             "children": [{"type": "paragraph", "children": [node]}],
         }
         return render_ast_json(json.dumps(ast)).rstrip("\n")
