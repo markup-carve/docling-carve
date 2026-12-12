@@ -83,6 +83,24 @@ def test_literal_text_does_not_become_carve_markup():
     assert "&lt;/#other&gt;" in output
 
 
+def test_published_engine_renders_public_export_shapes():
+    from docling_core.types.doc import CodeLanguageLabel
+
+    doc = DoclingDocument(name="release sample")
+    doc.add_heading("Release Checks", level=2)
+    doc.add_text(label=DocItemLabel.PARAGRAPH, text="--> <==> <=> literal")
+    doc.add_table(data=TableData(num_rows=1, num_cols=1, table_cells=[cell("A", 0, 1, 0, 1, True)]))
+    doc.add_code('print("ready")', code_language=CodeLanguageLabel.PYTHON)
+
+    result = export_docling(doc, strict=True)
+    html = carve.to_html(result.value)
+    assert result.ast["astVersion"] == "3.0"
+    assert '<section id="Release-Checks">' in html
+    assert "--&gt; &lt;==&gt; &lt;=&gt; literal" in html
+    assert '<th scope="col">A</th>' in html
+    assert '<code class="language-python">print("ready")' in html
+
+
 def test_figures_assets_and_captions(tmp_path):
     doc = DoclingDocument(name="figure")
     caption = doc.add_text(label=DocItemLabel.CAPTION, text="A sample figure")
@@ -129,10 +147,10 @@ def test_overlap_and_resource_limits_are_refused():
 
 
 def test_native_ast_writer_refuses_invalid_or_unspellable_trees():
-    # The root of an AST 2.0 tree carries astVersion "2.0" (C2-A-008).
+    # The root carries the version required by the published engine.
     with pytest.raises(ValueError):
         carve.render_ast_json(
-            '{"type":"document","astVersion":"2.0","children":[{"type":"bogus"}]}'
+            '{"type":"document","astVersion":"3.0","children":[{"type":"bogus"}]}'
         )
     with pytest.raises(ValueError):
         carve.render_ast_json('{"type":"document","children":[]}')
@@ -140,7 +158,7 @@ def test_native_ast_writer_refuses_invalid_or_unspellable_trees():
         json.dumps(
             {
                 "type": "document",
-                "astVersion": "2.0",
+                "astVersion": "3.0",
                 "children": [
                     {"type": "paragraph", "children": [{"type": "text", "value": "*text*"}]}
                 ],
@@ -382,7 +400,7 @@ def test_caption_alt_and_carriage_return_blank_lines_are_reported():
 def test_native_calls_use_the_carve_0_2_engine():
     assert carve.ENGINE_VERSION == "0.2"
     tree = carve.parse("= Title\n\n-   a\n")
-    assert tree["astVersion"] == "2.0"
+    assert tree["astVersion"] == "3.0"
     assert [node["type"] for node in tree["children"]] == ["heading", "list"]
     assert carve.to_carve("-   a\n") == "- a\n"
     assert carve.to_html("Hi *there*") == "<p>Hi <strong>there</strong></p>"

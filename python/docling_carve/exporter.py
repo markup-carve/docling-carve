@@ -167,7 +167,7 @@ def export_docling(
             )
         if not normalized:
             return []
-        # AST 2.0 text holds no line break; a break between lines is a soft_break node.
+        # Text holds no line break; a break between lines is a soft_break node.
         nodes: List[Dict[str, Any]] = []
         for index, line in enumerate(normalized.split("\n")):
             if index:
@@ -415,7 +415,7 @@ def export_docling(
             rows = [rows[index] for index in retained]
         if not rows:
             return {"type": "paragraph", "children": caption} if caption else None
-        # AST 2.0 groups the leading all-header rows in a table_head and the rest in a table_body.
+        # The leading all-header rows form a table_head; other rows form a table_body.
         head = 0
         while head < len(rows) and all(
             cell["header"] or cell.get("span") for cell in rows[head]["children"]
@@ -756,7 +756,7 @@ def export_docling(
                     path if block else None,
                 )
 
-    ast = {"type": "document", "astVersion": "2.0", "children": blocks}
+    ast = {"type": "document", "astVersion": "3.0", "children": blocks}
     value = render_ast_json(json.dumps(ast, ensure_ascii=False))
     result = DoclingExport(
         value=value,
