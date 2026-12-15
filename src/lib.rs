@@ -10,7 +10,7 @@ fn value_error(error: api::Error) -> PyErr {
     PyValueError::new_err(error.to_string())
 }
 
-/// The canonical Carve source of an AST 2.0 tree given as JSON (`decodeTree`, then `write`).
+/// The canonical Carve source of an AST 3.0 tree given as JSON (`decodeTree`, then `write`).
 #[pyfunction]
 fn render_ast_json(source: &str) -> PyResult<String> {
     let tree = api::decode_tree(source, &TreeReadOptions::default()).map_err(value_error)?;
@@ -19,7 +19,7 @@ fn render_ast_json(source: &str) -> PyResult<String> {
         .map_err(value_error)
 }
 
-/// The AST 2.0 tree of a Carve source, encoded as JSON (`parse`, then `encodeTree`).
+/// The AST 3.0 tree of a Carve source, encoded as JSON (`parse`, then `encodeTree`).
 #[pyfunction]
 fn parse_json(source: &str) -> PyResult<String> {
     let tree = api::parse(source, &ParseOptions::default()).map_err(value_error)?;
