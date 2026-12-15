@@ -2,21 +2,22 @@
 
 ## [Unreleased]
 
-## [0.2.1] - 2026-12-12
+## [0.2.1] - 2026-12-15
 
-Docling exports now use the published [Carve 0.2.1 engine](https://github.com/markup-carve/carve-rs/releases/tag/0.2.1).
+Docling exports now return AST 3.0 when you request a document tree.
 
 ### Breaking
 
-- `result.ast` and `--format ast-json` now return AST 3.0 trees. Consumers that read these trees must accept `astVersion` `"3.0"`, as required by [Carve 0.2.1](https://github.com/markup-carve/carve/releases/tag/0.2.1).
+- Update consumers of `result.ast` and `--format ast-json` to accept `astVersion` `"3.0"` ([#37](https://github.com/markup-carve/docling-carve/pull/37)).
 
 ### Fixes
 
-- The native adapter uses Carve 0.2.1's parse, render, format, and tree reader calls. The container installs the matching `docling-carve` version ([#37](https://github.com/markup-carve/docling-carve/pull/37)).
+- The native adapter uses the published Carve APIs for parsing, rendering, formatting, and reading trees. The container installs the matching package version ([#37](https://github.com/markup-carve/docling-carve/pull/37), [#38](https://github.com/markup-carve/docling-carve/pull/38)).
 
 ### Improvements
 
-- The README links to the online Carve documentation, and the interface guides include usage details ([#34](https://github.com/markup-carve/docling-carve/pull/34)).
+- Docling exports are built on [Carve 0.2.2](https://github.com/markup-carve/carve-rs/releases/tag/0.2.2) ([#39](https://github.com/markup-carve/docling-carve/pull/39)).
+- The README links to the online documentation and shows build, package, and license badges. The interface guides include usage details ([#34](https://github.com/markup-carve/docling-carve/pull/34), [#35](https://github.com/markup-carve/docling-carve/pull/35), [#36](https://github.com/markup-carve/docling-carve/pull/36)).
 
 **Full Changelog**: https://github.com/markup-carve/docling-carve/compare/0.2.0...0.2.1
 
