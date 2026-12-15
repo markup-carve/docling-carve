@@ -12,6 +12,7 @@ Docling exports now return AST 3.0 when you request a document tree.
 
 ### Fixes
 
+- The Python APIs and CLI now export ordered lists starting at 1 without a validation error ([#41](https://github.com/markup-carve/docling-carve/pull/41)).
 - The native adapter uses the published Carve APIs for parsing, rendering, formatting, and reading trees. The container installs the matching package version ([#37](https://github.com/markup-carve/docling-carve/pull/37), [#38](https://github.com/markup-carve/docling-carve/pull/38)).
 
 ### Improvements
