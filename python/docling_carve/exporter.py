@@ -510,11 +510,13 @@ def export_docling(
                 marker = re.match(r"^(\d+)[.)]?$", children[0].marker or "")
                 start = int(marker.group(1)) if ordered and marker else 1
                 list_path = destination_path + "/%d" % len(destination)
-                marker_field: Dict[str, Any] = (
-                    {"kind": "ordered", "style": "1", "delimiter": ".", "start": start}
+                marker_field: Dict[str, str | int] = (
+                    {"kind": "ordered", "style": "1", "delimiter": "."}
                     if ordered
                     else {"kind": "bullet", "char": "-"}
                 )
+                if ordered and start != 1:
+                    marker_field["start"] = start
                 node = {"type": "list", "marker": marker_field, "spacing": "tight", "children": []}
                 destination.append(node)
                 contexts.append(
