@@ -4,7 +4,7 @@
 
 ## [0.2.2] - 2026-12-19
 
-Docling exports are written by the Carve 0.2.3 native writer, and the native module picks up fixes for two dependency security advisories.
+Docling exports are written by the Carve 0.2.3 native writer, and the native module picks up fixes for five security advisories across two dependencies.
 
 ### Fixes
 
@@ -14,7 +14,7 @@ Docling exports are written by the Carve 0.2.3 native writer, and the native mod
 
 ### Improvements
 
-- Docling exports are built on [Carve 0.2.3](https://github.com/markup-carve/carve-rs/releases/tag/0.2.3). Formatter and render diagnostics point at the exact place in the source ([#43](https://github.com/markup-carve/docling-carve/pull/43)).
+- Docling exports are built on [Carve 0.2.3](https://github.com/markup-carve/carve-rs/releases/tag/0.2.3). ([#43](https://github.com/markup-carve/docling-carve/pull/43)).
 
 **Full Changelog**: https://github.com/markup-carve/docling-carve/compare/0.2.1...0.2.2
 
