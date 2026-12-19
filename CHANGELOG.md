@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-19
+
+Docling exports are written by the Carve 0.2.3 native writer, and the native module picks up fixes for two dependency security advisories.
+
+### Fixes
+
+- Patch serde_json advisories RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. `render_ast_json` decodes caller-supplied JSON with the patched version ([#43](https://github.com/markup-carve/docling-carve/pull/43)).
+- Patch pyo3 advisories RUSTSEC-2026-0176 and RUSTSEC-2026-0177 by building on pyo3 0.29 ([#43](https://github.com/markup-carve/docling-carve/pull/43)).
+- Exports keep underlines that end in a tag or mention, literal hyphens between dashes, literal carets before hard breaks, and strong spans that only look like abbreviations. Brackets that could start an unintended footnote are escaped ([#43](https://github.com/markup-carve/docling-carve/pull/43)).
+
+### Improvements
+
+- Docling exports are built on [Carve 0.2.3](https://github.com/markup-carve/carve-rs/releases/tag/0.2.3). Formatter and render diagnostics point at the exact place in the source ([#43](https://github.com/markup-carve/docling-carve/pull/43)).
+
+**Full Changelog**: https://github.com/markup-carve/docling-carve/compare/0.2.1...0.2.2
+
 ## [0.2.1] - 2026-12-15
 
 Docling exports now return AST 3.0 when you request a document tree.
