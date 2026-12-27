@@ -19,19 +19,23 @@ from .validation import validate_document
 
 
 _ROMAN = re.compile(r"(?=.)m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})")
-# Carve list starts have at most nine digits.
-_MAX_LIST_START = 999_999_999
 _ROMAN_DIGITS = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}
+
+
+def _decimal(marker: Optional[str]) -> Optional[int]:
+    """The number of a plain decimal marker, if Carve's nine digits can hold it."""
+    match = re.match(r"^0*(\d{1,9})[.)]?$", marker or "")
+    return int(match[1]) if match else None
 
 
 def _list_number(marker: Optional[str], style: str) -> Optional[int]:
     """The number a list marker stands for in a Carve ordered list style."""
-    match = re.fullmatch(r"(\()?(\d{1,20}|[a-z]+|[A-Z]+)(?(1)\)|[.)]?)", marker or "")
+    match = re.fullmatch(r"(\()?(\d+|[a-z]+|[A-Z]+)(?(1)\)|[.)]?)", marker or "")
     if match is None:
         return None
     text = match[2]
     if style == "1" or text.isdigit():
-        return int(text) if style == "1" and text.isdigit() else None
+        return _decimal(text) if style == "1" else None
     if text.isupper() != style.isupper():
         return None
     text = text.lower()
@@ -51,18 +55,13 @@ def _list_numbering(markers: List[Optional[str]]) -> Tuple[str, int]:
     letters = "iaIA" if re.fullmatch(r"\(?[iI][.)]?", markers[0] or "") else "aiAI"
     for style in "1" + letters:
         start = _list_number(markers[0], style)
-        if (
-            start is not None
-            and start <= _MAX_LIST_START
-            and all(
-                _list_number(marker, style) == number or not any(c.isalnum() for c in marker or "")
-                for number, marker in enumerate(markers, start)
-            )
+        if start is not None and all(
+            _list_number(marker, style) == number or not any(c.isalnum() for c in marker or "")
+            for number, marker in enumerate(markers, start)
         ):
             return style, start
-    decimal = re.match(r"^(\d{1,20})[.)]?$", markers[0] or "")
-    start = int(decimal.group(1)) if decimal else 1
-    return "1", start if start <= _MAX_LIST_START else 1
+    start = _decimal(markers[0])
+    return "1", 1 if start is None else start
 
 
 def export_docling(
@@ -736,7 +735,7 @@ def export_docling(
             destination_path = item_path + "/children"
             marker = re.match(r"^(\d+)[.)]?$", item.marker or "")
             expected = owner["start"] + len(owner["node"]["children"]) - 1
-            if item.enumerated != owner["ordered"] or marker and int(marker.group(1)) != expected:
+            if item.enumerated != owner["ordered"] or marker and _decimal(marker[0]) != expected:
                 diagnostic(
                     item,
                     "list-numbering-normalized",

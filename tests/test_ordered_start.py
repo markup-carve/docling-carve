@@ -61,6 +61,7 @@ def test_nested_default_start_keeps_independent_numbering():
         (["C.", "D."], "A", 3),
         (["(3)", "(4)"], "1", 3),
         (["v.", None, "vii."], "i", 5),
+        (["0" * 5000 + "3."], "1", 3),
     ],
 )
 def test_numbering_style_and_start_are_kept(markers, style, start):
@@ -102,6 +103,14 @@ def test_numbering_without_a_native_sequence_stays_decimal(markers):
     for marker in markers:
         doc.add_list_item("Step", parent=group, enumerated=True, marker=marker)
     assert export_docling(doc, strict=True).value == ". Step\n" * len(markers)
+
+
+def test_a_marker_with_too_many_digits_is_reported():
+    doc = DoclingDocument(name="Digits")
+    doc.add_list_item("Step", parent=doc.add_list_group(), enumerated=True, marker="9" * 5000 + ".")
+    result = export_docling(doc)
+    assert result.value == ". Step\n"
+    assert [entry["code"] for entry in result.diagnostics] == ["list-numbering-normalized"]
 
 
 def test_letters_used_as_bullets_are_not_numbering():
