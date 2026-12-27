@@ -62,6 +62,9 @@ def test_nested_default_start_keeps_independent_numbering():
         (["(3)", "(4)"], "1", 3),
         (["v.", None, "vii."], "i", 5),
         (["0" * 5000 + "3."], "1", 3),
+        (["\uff10" * 9 + "\uff13."], "1", 3),
+        (["(999999999)", "(1000000000)"], "1", 999999999),
+        (["999999999.", "1000000000."], "1", 999999999),
     ],
 )
 def test_numbering_style_and_start_are_kept(markers, style, start):

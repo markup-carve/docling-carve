@@ -20,12 +20,17 @@ from .validation import validate_document
 
 _ROMAN = re.compile(r"(?=.)m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})")
 _ROMAN_DIGITS = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}
+# Carve list starts have at most nine digits.
+_MAX_LIST_START = 999_999_999
 
 
 def _decimal(marker: Optional[str]) -> Optional[int]:
-    """The number of a plain decimal marker, if Carve's nine digits can hold it."""
-    match = re.match(r"^0*(\d{1,9})[.)]?$", marker or "")
-    return int(match[1]) if match else None
+    """The number of a plain decimal marker, unless it has more digits than any list needs."""
+    match = re.match(r"^(\d+)[.)]?$", marker or "")
+    if match is None:
+        return None
+    digits = "".join(str(int(digit)) for digit in match[1]).lstrip("0")
+    return int(digits or "0") if len(digits) <= 18 else None
 
 
 def _list_number(marker: Optional[str], style: str) -> Optional[int]:
@@ -55,13 +60,17 @@ def _list_numbering(markers: List[Optional[str]]) -> Tuple[str, int]:
     letters = "iaIA" if re.fullmatch(r"\(?[iI][.)]?", markers[0] or "") else "aiAI"
     for style in "1" + letters:
         start = _list_number(markers[0], style)
-        if start is not None and all(
-            _list_number(marker, style) == number or not any(c.isalnum() for c in marker or "")
-            for number, marker in enumerate(markers, start)
+        if (
+            start is not None
+            and start <= _MAX_LIST_START
+            and all(
+                _list_number(marker, style) == number or not any(c.isalnum() for c in marker or "")
+                for number, marker in enumerate(markers, start)
+            )
         ):
             return style, start
     start = _decimal(markers[0])
-    return "1", 1 if start is None else start
+    return "1", 1 if start is None or start > _MAX_LIST_START else start
 
 
 def export_docling(
