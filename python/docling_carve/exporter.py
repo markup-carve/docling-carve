@@ -277,10 +277,16 @@ def export_docling(
                 block["role"] = "math"
             return block
 
+        def trim(line: str) -> str:
+            trimmed = line.strip(" \t\n")
+            # A backslash before the removed space is a TeX control space.
+            slashes = len(trimmed) - len(trimmed.rstrip("\\"))
+            return trimmed + " " if slashes % 2 and line.rstrip("\n")[-1:] in " \t" else trimmed
+
         source = re.sub(r"\r\n?", "\n", item.text)
         if "\n" not in source:
             return paragraph(source)
-        lines = [line.strip(" \t") for line in source.split("\n")]
+        lines = [trim(line) for line in source.split("\n")]
         value = "\n".join(line for line in lines if line)
         block = paragraph(value)
         probe: Dict[str, Any] = block
@@ -299,7 +305,7 @@ def export_docling(
         except ValueError:
             # A TeX comment would swallow the lines joined after it.
             uncommented = (re.sub(r"(?<!\\)((?:\\\\)*)%.*", r"\1", line) for line in lines)
-            value = " ".join(line.strip(" \t") for line in uncommented if line.strip(" \t"))
+            value = " ".join(trim(line) for line in uncommented if trim(line))
             if not value:
                 diagnostic(
                     item,
@@ -308,7 +314,7 @@ def export_docling(
                 )
                 return None
             block = paragraph(value)
-        if value != source.strip():
+        if value != trim(source):
             diagnostic(
                 item,
                 "formula-linebreaks-normalized",
@@ -658,6 +664,9 @@ def export_docling(
                 ordered = children[0].enumerated
                 marker = re.match(r"^(\d+)[.)]?$", children[0].marker or "")
                 start = int(marker.group(1)) if ordered and marker else 1
+                # Carve list starts have at most nine digits.
+                if start > 999_999_999:
+                    start = 1
                 list_path = destination_path + "/%d" % len(destination)
                 marker_field: Dict[str, str | int] = (
                     {"kind": "ordered", "style": "1", "delimiter": "."}

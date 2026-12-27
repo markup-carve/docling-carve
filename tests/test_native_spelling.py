@@ -154,3 +154,21 @@ def test_line_breaks_are_normalized_across_inline_runs(runs, expected, reported)
     result = export_docling(doc)
     assert result.value == expected
     assert codes(result) == (["text-linebreaks-normalized"] if reported else [])
+
+
+@pytest.mark.parametrize(
+    "text, expected", [("x\\ \ny", "$$`x\\ \ny`\n"), ("x\ny\\ \n", "$$`x\ny\\ `\n")]
+)
+def test_a_tex_control_space_survives_line_trimming(text, expected):
+    doc = DoclingDocument(name="control space")
+    doc.add_formula(text=text)
+    assert export_docling(doc, strict=True).value == expected
+
+
+def test_a_list_start_beyond_the_native_limit_is_reported():
+    doc = DoclingDocument(name="limit")
+    group = doc.add_list_group()
+    doc.add_list_item("x", parent=group, enumerated=True, marker="1234567890.")
+    result = export_docling(doc)
+    assert result.value == ". x\n"
+    assert codes(result) == ["list-numbering-normalized"]

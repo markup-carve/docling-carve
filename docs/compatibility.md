@@ -16,7 +16,7 @@ The adapter uses Docling Core 2.99 or newer within major version 2 and the Carve
 | Other groups and roles | Flattened content when available | Role loss is reported |
 | Metadata, comments, footnote associations | Report and original snapshot | No source representation is claimed |
 
-Spaces and tabs at the edges of headings, captions, paragraphs, and cells are dropped. Empty merged cells and completely blank rows are kept as empty cells. Row and column header flags map to Carve header cells; the source format does not retain every Docling header role distinction.
+Spaces and tabs at the edges of headings, captions, paragraphs, and cells are dropped; trailing ones inside formatting are kept. Empty merged cells and completely blank rows are kept as empty cells. Row and column header flags map to Carve header cells; the source format does not retain every Docling header role distinction.
 
 Diagnostics are conversion findings. `total_diagnostics` counts all findings even when `max_diagnostics` truncates their entries. `truncated` makes that distinction explicit. Strict mode uses the total count, so setting the retention limit to zero cannot bypass refusal.
 
