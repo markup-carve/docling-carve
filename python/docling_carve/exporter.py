@@ -751,7 +751,14 @@ def export_docling(
             destination_path = item_path + "/children"
             marker = re.match(r"^(\d+)[.)]?$", item.marker or "")
             expected = owner["start"] + len(owner["node"]["children"]) - 1
-            if item.enumerated != owner["ordered"] or marker and _decimal(marker[0]) != expected:
+            numbered = item.enumerated and any(c.isalnum() for c in item.marker or "")
+            if (
+                item.enumerated != owner["ordered"]
+                or marker
+                and _decimal(marker[0]) != expected
+                or numbered
+                and _list_number(item.marker, owner["style"]) != expected
+            ):
                 diagnostic(
                     item,
                     "list-numbering-normalized",
@@ -798,6 +805,7 @@ def export_docling(
                         "node": node,
                         "start": start,
                         "ordered": ordered,
+                        "style": style,
                     }
                 )
                 provenance.append(
