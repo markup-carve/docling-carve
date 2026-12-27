@@ -18,6 +18,7 @@ from docling_carve import (
     CarveSerializerProvider,
     DoclingExportError,
     export_docling,
+    exporter,
 )
 
 
@@ -75,6 +76,25 @@ def test_visited_collects_consumed_references():
     assert serializer.serialize(visited={doc.body.self_ref}).text == ""
     with pytest.raises(TypeError):
         serializer.serialize(strict=True)
+
+
+def test_a_pass_checks_the_document_once(monkeypatch):
+    calls = []
+    check = exporter.validate_document
+    monkeypatch.setattr(
+        exporter, "validate_document", lambda *args, **kw: calls.append(1) or check(*args, **kw)
+    )
+    doc = sample()
+    serializer, visited = CarveDocSerializer(doc), set()
+    assert serializer.serialize(item=doc.groups[1], visited=visited).text == "Hello *world*\n"
+    first = serializer.last_export.document
+    assert serializer.serialize(item=doc.tables[0], visited=visited).text == "| 42 |\n^ Totals\n"
+    assert len(calls) == 1 and serializer.last_export.document == first
+    late = doc.add_text(label=DocItemLabel.TEXT, text="late")
+    assert serializer.serialize(item=late, visited=set()).text == "late\n"
+    assert len(calls) == 2 and len(serializer.last_export.document["texts"]) == len(doc.texts)
+    serializer.serialize(item=late)
+    assert len(calls) == 3
 
 
 def test_the_hierarchical_chunker_accepts_the_provider():

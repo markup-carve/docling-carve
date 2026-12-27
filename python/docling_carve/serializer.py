@@ -42,6 +42,7 @@ class CarveDocSerializer(BaseDocSerializer):
         self.options = options
         self.last_export: DoclingExport | None = None
         self._pass: tuple[set[str], set[str]] | None = None
+        self._snapshot: dict[str, Any] | None = None
 
     def _written_by_owner(self, nodes: list[NodeItem]) -> set[str]:
         """References that a caption's owner or a table writes at its own position."""
@@ -92,6 +93,7 @@ class CarveDocSerializer(BaseDocSerializer):
                 # A chunker passes the same set for every item of a document.
                 if self._pass is None or self._pass[0] is not visited:
                     self._pass = (visited, self._written_by_owner(self._selected_nodes()))
+                    self._snapshot = None
                 if item.self_ref in self._pass[1]:
                     visited.add(item.self_ref)
                     return SerializationResult()
@@ -105,7 +107,10 @@ class CarveDocSerializer(BaseDocSerializer):
                 return SerializationResult()
             text = self._inline_text(item.text, item) if is_inline_scope else item.text
             return SerializationResult(text=text, spans=[Span(item=item)])
-        self.last_export = export_docling(self.doc, root=item, **self.options)
+        if visited is None or self._pass is None or self._pass[0] is not visited:
+            self.last_export = export_docling(self.doc, root=item, **self.options)
+        else:
+            self.last_export = self.export_in_pass(item)
         refs = {entry["ref"] for entry in self.last_export.provenance}
         nodes = self._selected_nodes(item)
         if visited is not None:
@@ -124,6 +129,12 @@ class CarveDocSerializer(BaseDocSerializer):
                 if isinstance(node, DocItem) and node.self_ref in refs
             ],
         )
+
+    def export_in_pass(self, item: NodeItem) -> DoclingExport:
+        """Export an item, checking and copying an unchanged document only once."""
+        export = export_docling(self.doc, root=item, _snapshot=self._snapshot, **self.options)
+        self._snapshot = export.document
+        return export
 
     def _inline_text(self, text: str, item: NodeItem | None) -> str:
         text = text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
