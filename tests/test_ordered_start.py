@@ -85,27 +85,37 @@ def test_numbering_style_and_start_are_kept(markers, style, start):
 
 
 @pytest.mark.parametrize(
-    "markers",
+    "markers, reported",
     [
-        ["1.1.", "1.2."],
-        ["aa."],
-        ["iiii."],
-        ["a.", "c."],
-        ["i.", "2."],
-        ["c.", "2."],
-        ["(3)", "(5)"],
-        ["", "-"],
-        [None, None],
-        ["(i", "(ii"],
-        ["(" + "9" * 5000 + ")"],
+        (["1.1.", "1.2."], 2),
+        (["aa."], 1),
+        (["iiii."], 1),
+        (["a.", "c."], 2),
+        (["i.", "2."], 1),
+        (["c.", "2."], 1),
+        (["(3)", "(5)"], 2),
+        (["", "-"], 0),
+        ([None, None], 0),
+        (["(i", "(ii"], 2),
+        (["(" + "9" * 5000 + ")"], 1),
     ],
 )
-def test_numbering_without_a_native_sequence_stays_decimal(markers):
+def test_numbering_that_changes_is_reported(markers, reported):
     doc = DoclingDocument(name="Steps")
     group = doc.add_list_group()
     for marker in markers:
         doc.add_list_item("Step", parent=group, enumerated=True, marker=marker)
-    assert export_docling(doc, strict=True).value == ". Step\n" * len(markers)
+    result = export_docling(doc)
+    assert result.value == ". Step\n" * len(markers)
+    assert [d["code"] for d in result.diagnostics] == ["list-numbering-normalized"] * reported
+
+
+def test_a_line_end_after_a_marker_is_not_reported():
+    doc = DoclingDocument(name="Steps")
+    group = doc.add_list_group()
+    for marker in ("3.\n", "4.\n"):
+        doc.add_list_item("Step", parent=group, enumerated=True, marker=marker)
+    assert export_docling(doc, strict=True).ast["children"][0]["marker"]["start"] == 3
 
 
 def test_a_marker_with_too_many_digits_is_reported():
