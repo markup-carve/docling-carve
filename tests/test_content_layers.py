@@ -158,3 +158,25 @@ def test_a_code_caption_stays_in_a_rich_cell():
     result = export_docling(doc)
     assert result.value == "| run() Listing | total |\n"
     assert caption.self_ref in {entry["ref"] for entry in result.provenance}
+
+
+def test_inline_code_without_a_caption_does_not_end_the_run():
+    doc = DoclingDocument(name="inline code")
+    outer = table(doc, cell("total", 1))
+    inline = doc.add_inline_group(parent=outer)
+    doc.add_text(label=DocItemLabel.TEXT, text="Use ", parent=inline)
+    doc.add_code("run()", parent=inline)
+    doc.add_text(label=DocItemLabel.TEXT, text=".", parent=inline)
+    rich(doc, outer, inline, "Use run().")
+    assert export_docling(doc).value == "| Use run(). | total |\n"
+
+
+def test_cyclic_inline_parents_do_not_hang():
+    doc = DoclingDocument(name="cycle")
+    outer = table(doc, cell("total", 1))
+    inline = doc.add_inline_group(parent=outer)
+    nested = doc.add_inline_group(parent=inline)
+    doc.add_text(label=DocItemLabel.TEXT, text="x", parent=nested)
+    rich(doc, outer, inline, "x")
+    inline.parent = nested.get_ref()
+    assert export_docling(doc).value == "| x | total |\n"

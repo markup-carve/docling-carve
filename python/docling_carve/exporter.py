@@ -265,7 +265,10 @@ def export_docling(
     def inline_owner(node: Any) -> Optional[str]:
         """The outermost inline group that directly holds a text run."""
         owner = None
-        while node.parent is not None:
+        # Parent references are not validated, so a cycle must end the walk.
+        visited: set[str] = set()
+        while node.parent is not None and node.parent.cref not in visited:
+            visited.add(node.parent.cref)
             node = node.parent.resolve(document)
             if not isinstance(node, InlineGroup):
                 break
@@ -297,14 +300,15 @@ def export_docling(
                     parts.append(node.text)
                 previous_owner = owner
             if isinstance(node, FloatingItem):
-                previous_owner = None
                 if isinstance(node, TableItem):
+                    previous_owner = None
                     sources.append(node)
                 for caption in selected_captions(node):
                     if caption.self_ref not in seen:
                         seen.add(caption.self_ref)
                         sources.append(caption)
                         parts.append(caption.text)
+                        previous_owner = None
                 if not isinstance(node, TableItem):
                     continue
                 parts.extend(
