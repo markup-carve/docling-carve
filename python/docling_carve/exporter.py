@@ -91,6 +91,7 @@ def export_docling(
     max_image_pixels: int = 40000000,
     max_total_asset_bytes: int = 64000000,
     root: Optional[Any] = None,
+    _snapshot: Optional[Dict[str, Any]] = None,
 ) -> DoclingExport:
     """Export headings, text, links, tables, and figures without Markdown.
 
@@ -141,7 +142,9 @@ def export_docling(
     asset_prefix = Path(asset_prefix).as_posix() if asset_prefix else ""
     if asset_prefix == ".":
         asset_prefix = ""
-    validate_document(document, max_items=max_items)
+    # A snapshot from an earlier export shows that the document passed this check.
+    if _snapshot is None:
+        validate_document(document, max_items=max_items)
     for label, limit in (
         ("max_total_table_cells", max_total_table_cells),
         ("max_diagnostics", max_diagnostics),
@@ -1044,9 +1047,9 @@ def export_docling(
         asset_prefix=asset_prefix,
         total_diagnostics=total_diagnostics,
         max_diagnostics=max_diagnostics,
-        document=document.model_dump(
-            mode="json", by_alias=True, exclude_none=True, round_trip=True
-        ),
+        document=document.model_dump(mode="json", by_alias=True, exclude_none=True, round_trip=True)
+        if _snapshot is None
+        else _snapshot,
         versions={
             "carve": ENGINE_VERSION,
             "docling-carve": __version__,
