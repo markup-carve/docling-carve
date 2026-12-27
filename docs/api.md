@@ -41,7 +41,23 @@ print(serialized.text)
 report = serializer.last_export
 ```
 
-`CarveDocSerializer(doc=document, **options)` also supports `serialize(item=node)` for a subtree. Serialization spans identify exported Docling items, including the text runs of inline groups. Docling's `HierarchicalChunker` can use the provider: `serialize()` accepts their `visited` set and `is_inline_scope` flag, and adds every consumed reference to `visited`. A caption passed with `visited` returns no text because its table, picture, or code block writes it, and so does the content of a rich table cell. `format_code_blocks=False`, which Docling's code chunking passes, returns the bare code without its caption. Calls that share a `visited` set check and copy the document once, so do not change the document during such a pass. `HybridChunker` writes the items of a chunk one by one, so it turns the runs of an inline group into paragraphs and repeats nested lists; do not combine it with this provider. `get_parts()` returns one result for the requested subtree; it does not create chunk boundaries. Metadata serialization returns no source text, while the export report and snapshot retain the unsupported metadata context.
+`CarveDocSerializer(doc=document, **options)` also supports `serialize(item=node)` for a subtree. Serialization spans identify exported Docling items, including the text runs of inline groups. Docling's `HierarchicalChunker` can use the provider: `serialize()` accepts their `visited` set and `is_inline_scope` flag, and adds every consumed reference to `visited`. A caption passed with `visited` returns no text because its table, picture, or code block writes it, and so does the content of a rich table cell. `format_code_blocks=False`, which Docling's code chunking passes, returns the bare code without its caption. Calls that share a `visited` set check and copy the document once, so do not change the document during such a pass. `get_parts()` returns one result for the requested subtree; it does not create chunk boundaries. Metadata serialization returns no source text, while the export report and snapshot retain the unsupported metadata context.
+
+### Token-aware chunks
+
+```python
+from docling_carve.chunking import CarveHybridChunker
+
+chunker = CarveHybridChunker(tokenizer=tokenizer)
+for chunk in chunker.chunk(document):
+    print(chunker.contextualize(chunk))
+```
+
+`CarveHybridChunker` needs Docling's chunking dependencies: `pip install 'docling-core[chunking]'`. It takes the options of Docling's `HybridChunker` and uses `CarveSerializerProvider()` unless `serializer_provider` is set. Do not pass the provider to `HybridChunker` itself: it writes the items of a chunk one by one, so it turns the runs of an inline group into paragraphs and repeats nested lists.
+
+A chunk above the token limit splits between the top-level items of a list, which keep their numbers, or between its blocks. A single item, paragraph, table, or code block that is still too long is split as plain text, which can cut through markup.
+
+Docling's chunkers visit only the body layer for serializers of other packages, so `included_content_layers` does not add chunks from other layers.
 
 ## Extraction
 
