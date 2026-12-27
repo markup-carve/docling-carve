@@ -9,14 +9,14 @@ The adapter uses Docling Core 2.99 or newer within major version 2 and the Carve
 | Lists and nested list groups | Ordered or unordered lists | Inconsistent numeric markers and malformed groups need review |
 | Code | Fenced code with known language | Captions become code block captions |
 | Formula | Math block | Empty formulas are omitted with a diagnostic |
-| Tables | Rectangular grid with row and column spans | Invalid geometry is refused; rich block cells are flattened |
+| Tables | Rectangular grid with row and column spans | Invalid geometry is refused; rich block cells are flattened to the text of the selected content layers, including nested tables |
 | Table and image captions | Table and image paragraph captions | Multiline captions are normalized |
 | Pictures | Content-addressed PNG assets | Missing pixels retain caption text with a diagnostic |
 | Item provenance | AST paths, Docling references, page geometry | Ambiguous cell page assignment is reported |
 | Other groups and roles | Flattened content when available | Role loss is reported |
 | Metadata, comments, footnote associations | Report and original snapshot | No source representation is claimed |
 
-An empty merged table origin uses a visible `[empty]` placeholder to preserve geometry. Completely blank rows that have no Carve source spelling are omitted with a diagnostic. Row and column header flags map to Carve header cells; the source format does not retain every Docling header role distinction.
+Empty merged cells and completely blank rows are kept as empty cells. Row and column header flags map to Carve header cells; the source format does not retain every Docling header role distinction.
 
 Diagnostics are conversion findings. `total_diagnostics` counts all findings even when `max_diagnostics` truncates their entries. `truncated` makes that distinction explicit. Strict mode uses the total count, so setting the retention limit to zero cannot bypass refusal.
 

@@ -100,7 +100,7 @@ def test_many_sparse_tables_are_bounded_before_grid_allocation():
         export_json(doc.model_dump(mode="json", round_trip=True), max_total_table_cells=100000)
 
 
-def test_bbox_and_omitted_row_reports_validate_against_schema():
+def test_bbox_and_blank_row_reports_validate_against_schema():
     from docling_core.types.doc import TableData, TableCell, BoundingBox
     from docling_carve.schema import report_schema
     from jsonschema import validate
@@ -130,7 +130,8 @@ def test_bbox_and_omitted_row_reports_validate_against_schema():
         )
     )
     report = export_docling(doc).to_dict()
-    assert any(entry["path"] is None for entry in report["provenance"])
+    paths = [entry["path"] for entry in report["provenance"] if "bbox" in entry]
+    assert paths == ["/children/0/children/0/children/0/children/0"]
     validate(report, report_schema())
 
 

@@ -248,7 +248,7 @@ def test_code_captions_and_empty_formatted_text():
     assert "print" in carve.to_html(result.value)
 
 
-def test_blank_rows_are_reported_instead_of_crashing():
+def test_blank_rows_and_blank_tables_are_kept():
     doc = DoclingDocument(name="blanks")
     doc.add_table(
         data=TableData(
@@ -257,11 +257,10 @@ def test_blank_rows_are_reported_instead_of_crashing():
             table_cells=[cell("first", 0, 1, 0, 1), cell("last", 2, 3, 0, 1)],
         )
     )
-    result = export_docling(doc)
-    assert [d["code"] for d in result.diagnostics] == ["blank-table-row-omitted"]
-    assert "first" in result.value and "last" in result.value
-    with pytest.raises(DoclingExportError):
-        export_docling(doc, strict=True)
+    doc.add_table(data=TableData(num_rows=1, num_cols=1, table_cells=[cell("", 0, 1, 0, 1)]))
+    result = export_docling(doc, strict=True)
+    assert result.value == "| first |\n| |\n| last |\n\n| |\n"
+    assert carve.to_carve(result.value) == result.value
 
 
 def test_body_layers_and_inline_groups_preserve_reading_flow():
@@ -330,14 +329,18 @@ def test_whitespace_only_text_leaves_no_block_or_provenance_behind():
     assert "#/texts/0" not in paths and "#/texts/1" not in paths
 
 
-def test_empty_merged_cell_retains_geometry_with_a_review_placeholder():
+@pytest.mark.parametrize(
+    "rows, cols, source, attribute",
+    [(1, 2, "| | < |\n", 'colspan="2"'), (2, 1, "| |\n| ^ |\n", 'rowspan="2"')],
+)
+def test_empty_merged_cell_stays_empty(rows, cols, source, attribute):
     doc = DoclingDocument(name="empty merge")
-    doc.add_table(data=TableData(num_rows=2, num_cols=1, table_cells=[cell("", 0, 2, 0, 1)]))
-    result = export_docling(doc)
-    assert 'rowspan="2"' in carve.to_html(result.value)
-    assert result.diagnostics[0]["code"] == "empty-merged-cell-placeholder"
-    with pytest.raises(DoclingExportError):
-        export_docling(doc, strict=True)
+    doc.add_table(
+        data=TableData(num_rows=rows, num_cols=cols, table_cells=[cell("", 0, rows, 0, cols)])
+    )
+    result = export_docling(doc, strict=True)
+    assert result.value == source
+    assert "<td %s></td>" % attribute in carve.to_html(result.value)
 
 
 def test_inline_provenance_and_dropped_item_diagnostic_paths():
