@@ -6,9 +6,9 @@ The adapter uses Docling Core 2.99 or newer within major version 2 and the Carve
 | --- | --- | --- |
 | Title and section heading | Heading levels 1 through 6 | Deeper levels are clamped |
 | Text runs and inline groups | Paragraph with strong, emphasis, underline, strike, subscript, superscript, and links | Embedded blank lines and unsupported inline roles are normalized |
-| Lists and nested list groups | Ordered or unordered lists | Inconsistent numeric markers and malformed groups need review |
+| Lists and nested list groups | Ordered or unordered lists | Inconsistent numeric markers and malformed groups need review; an empty item keeps its position as `- %%` |
 | Code | Fenced code with known language | Captions become code block captions |
-| Formula | Math block | Empty formulas are omitted with a diagnostic |
+| Formula | Math block, or display math in a paragraph for multiline formulas | Empty formulas are omitted and lines without a native spelling are joined, each with a diagnostic |
 | Tables | Rectangular grid with row and column spans | Invalid geometry is refused; rich block cells are flattened to the text of the selected content layers, including nested tables |
 | Table and image captions | Table and image paragraph captions | Multiline captions are normalized |
 | Pictures | Content-addressed PNG assets | Missing pixels retain caption text with a diagnostic |
@@ -16,7 +16,7 @@ The adapter uses Docling Core 2.99 or newer within major version 2 and the Carve
 | Other groups and roles | Flattened content when available | Role loss is reported |
 | Metadata, comments, footnote associations | Report and original snapshot | No source representation is claimed |
 
-Empty merged cells and completely blank rows are kept as empty cells. Row and column header flags map to Carve header cells; the source format does not retain every Docling header role distinction.
+Spaces and tabs at the edges of headings, captions, paragraphs, and cells are dropped; trailing ones inside formatting are kept. Empty merged cells and completely blank rows are kept as empty cells. Row and column header flags map to Carve header cells; the source format does not retain every Docling header role distinction.
 
 Diagnostics are conversion findings. `total_diagnostics` counts all findings even when `max_diagnostics` truncates their entries. `truncated` makes that distinction explicit. Strict mode uses the total count, so setting the retention limit to zero cannot bypass refusal.
 

@@ -215,6 +215,115 @@ def export_docling(
                 return
             nodes.pop(end)
 
+    def normalize_breaks(item: Any, nodes: List[Dict[str, Any]]) -> None:
+        """Apply the text_nodes line break rules across a sequence of runs."""
+        leaves: List[Dict[str, Any]] = []
+
+        def collect(children: List[Dict[str, Any]]) -> None:
+            for node in children:
+                if "children" in node:
+                    collect(node["children"])
+                else:
+                    leaves.append(node)
+
+        def prune(children: List[Dict[str, Any]]) -> None:
+            for node in children:
+                if "children" in node:
+                    prune(node["children"])
+            children[:] = [
+                node
+                for node in children
+                if node["type"] == "soft_break" or node.get("children") or node.get("value")
+            ]
+
+        collect(nodes)
+        breaks: List[Dict[str, Any]] = []
+        merged = False
+        for index, leaf in enumerate(leaves):
+            if leaf["type"] == "soft_break":
+                if not breaks:
+                    for position in range(index - 1, -1, -1):
+                        previous = leaves[position]
+                        if previous["type"] != "text":
+                            break
+                        previous["value"] = previous["value"].rstrip(" \t")
+                        if previous["value"]:
+                            break
+                breaks.append(leaf)
+            elif breaks:
+                leaf["value"] = leaf["value"].lstrip(" \t")
+                if leaf["value"]:
+                    breaks = []
+            if len(breaks) > 1:
+                breaks[0].update(type="text", value=" ")
+                leaf.update(type="text", value="")
+                merged = True
+        prune(nodes)
+        if merged:
+            diagnostic(
+                item,
+                "text-linebreaks-normalized",
+                "Blank lines across inline text runs became spaces.",
+            )
+
+    def formula_block(item: Any, path: str, nested: bool) -> Optional[Dict[str, Any]]:
+        def paragraph(value: str) -> Dict[str, Any]:
+            block: Dict[str, Any] = {
+                "type": "paragraph",
+                "children": [{"type": "math", "display": True, "value": value}],
+            }
+            # C2-B-198: the math role needs a display span that closes on its line.
+            if "\n" not in value:
+                block["role"] = "math"
+            return block
+
+        def trim(line: str) -> str:
+            trimmed = line.strip(" \t\n")
+            # A backslash before the removed space is a TeX control space.
+            slashes = len(trimmed) - len(trimmed.rstrip("\\"))
+            following = line.lstrip(" \t\n")[len(trimmed) :][:1]
+            return trimmed + " " if slashes % 2 and following in (" ", "\t") else trimmed
+
+        source = re.sub(r"\r\n?", "\n", item.text)
+        if "\n" not in source:
+            return paragraph(source)
+        lines = [trim(line) for line in source.split("\n")]
+        value = "\n".join(line for line in lines if line)
+        block = paragraph(value)
+        probe: Dict[str, Any] = block
+        if nested:
+            # A line can open a block inside a list item that it cannot open in a paragraph.
+            probe = {
+                "type": "list",
+                "marker": {"kind": "bullet", "char": "-"},
+                "spacing": "tight",
+                "children": [{"type": "list_item", "children": [block]}],
+            }
+        try:
+            render_ast_json(
+                json.dumps({"type": "document", "astVersion": "3.0", "children": [probe]})
+            )
+        except ValueError:
+            # A TeX comment would swallow the lines joined after it.
+            uncommented = (re.sub(r"(?<!\\)((?:\\\\)*)%.*", r"\1", line) for line in lines)
+            value = " ".join(trim(line) for line in uncommented if trim(line))
+            if not value:
+                diagnostic(
+                    item,
+                    "empty-formula-omitted",
+                    "Empty formula has no native math spelling and was omitted.",
+                )
+                return None
+            block = paragraph(value)
+        if value != trim(source):
+            diagnostic(
+                item,
+                "formula-linebreaks-normalized",
+                "Formula lines were trimmed or joined for native source.",
+                path,
+            )
+        return block
+
     def visible(nodes: List[Dict[str, Any]]) -> bool:
         return any(
             visible(node["children"])
@@ -241,7 +350,8 @@ def export_docling(
                     "Caption line breaks became spaces in native source.",
                 )
             nodes.extend(text_nodes(caption, value))
-        return nodes
+        trim_edge(nodes, 0)
+        return nodes if visible(nodes) else []
 
     def has_excluded_content(root: Any, seen: set[str]) -> bool:
         for node, _ in document.iterate_items(
@@ -372,6 +482,7 @@ def export_docling(
                     "Cell line breaks became spaces in native source.",
                     cell_path,
                 )
+            value = value.strip(" \t")
             origin: Dict[str, Any] = {
                 "type": "table_cell",
                 "header": cell.column_header or cell.row_header,
@@ -491,6 +602,7 @@ def export_docling(
         return result
 
     contexts: List[Dict[str, Any]] = []
+    list_items: List[Dict[str, Any]] = []
     for item, depth in items:
         while contexts and depth <= contexts[-1]["depth"]:
             contexts.pop()
@@ -510,7 +622,8 @@ def export_docling(
         if managed_list_item:
             owner = contexts[-1]
             item_path = owner["path"] + "/children/%d" % len(owner["node"]["children"])
-            list_item = {"type": "list_item", "children": []}
+            list_item: Dict[str, Any] = {"type": "list_item", "children": []}
+            list_items.append(list_item)
             owner["node"]["children"].append(list_item)
             contexts.append(
                 {
@@ -540,11 +653,21 @@ def export_docling(
                 }
             )
         if isinstance(item, ListGroup):
-            children = [ref.resolve(document) for ref in item.children]
+            resolved = [ref.resolve(document) for ref in item.children]
+            children = [
+                child
+                for child in resolved
+                if child.content_layer in layers and child.self_ref not in consumed
+            ]
+            if resolved and not children:
+                continue
             if children and all(isinstance(child, ListItem) for child in children):
                 ordered = children[0].enumerated
                 marker = re.match(r"^(\d+)[.)]?$", children[0].marker or "")
                 start = int(marker.group(1)) if ordered and marker else 1
+                # Carve list starts have at most nine digits.
+                if start > 999_999_999:
+                    start = 1
                 list_path = destination_path + "/%d" % len(destination)
                 marker_field: Dict[str, str | int] = (
                     {"kind": "ordered", "style": "1", "delimiter": "."}
@@ -628,6 +751,7 @@ def export_docling(
                         "Non-text inline item is not represented in the paragraph.",
                         path,
                     )
+            normalize_breaks(item, inline)
             block = {"type": "paragraph", "children": inline} if inline else None
         elif isinstance(item, TableItem):
             block = table(item, path)
@@ -731,11 +855,7 @@ def export_docling(
                     "Empty formula has no native math spelling and was omitted.",
                 )
             elif label == "formula":
-                block = {
-                    "type": "paragraph",
-                    "role": "math",
-                    "children": [{"type": "math", "display": True, "value": item.text}],
-                }
+                block = formula_block(item, path, destination is not blocks)
             else:
                 block = {"type": "paragraph", "children": text_nodes(item)}
                 if label not in ("text", "paragraph", "caption") and not managed_list_item:
@@ -748,8 +868,8 @@ def export_docling(
                 "unsupported-item",
                 "Unsupported item %s; inspect its source reference." % type(item).__name__,
             )
-        if block is not None and block.get("type") == "paragraph":
-            # A paragraph line cannot start with whitespace, and a paragraph cannot start or end with a soft break.
+        if block is not None and block.get("type") in ("paragraph", "heading"):
+            # A line cannot start with whitespace, and a paragraph cannot start or end with a soft break.
             trim_edge(block["children"], 0)
             trim_edge(block["children"], -1)
         if (
@@ -792,6 +912,11 @@ def export_docling(
                     "%s metadata is not represented in source." % key,
                     path if block else None,
                 )
+
+    for list_item in list_items:
+        if not list_item["children"]:
+            # C2-B-145: an empty list item is spelled with an empty comment.
+            list_item["children"].append({"type": "comment", "form": "line", "value": ""})
 
     ast = {"type": "document", "astVersion": "3.0", "children": blocks}
     value = render_ast_json(json.dumps(ast, ensure_ascii=False))
