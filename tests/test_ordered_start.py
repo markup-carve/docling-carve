@@ -1,7 +1,9 @@
+import json
+
 import pytest
 from docling_core.types.doc import DoclingDocument
 
-from docling_carve import export_docling, export_json
+from docling_carve import _native, export_docling, export_json
 
 
 @pytest.mark.parametrize("strict", [False, True])
@@ -39,3 +41,84 @@ def test_nested_default_start_keeps_independent_numbering():
     assert nested["marker"] == {"kind": "ordered", "style": "1", "delimiter": "."}
     assert len(nested["children"]) == 2
     assert result.total_diagnostics == 0
+
+
+@pytest.mark.parametrize(
+    "markers, style, start",
+    [
+        (["iii.", "iv."], "i", 3),
+        (["i.", "ii."], "i", 1),
+        (["i."], "i", 1),
+        (["v.", "vi."], "i", 5),
+        (["ix)", "x)", "xi)"], "i", 9),
+        (["IV.", "V."], "I", 4),
+        (["(i)", "(ii)"], "i", 1),
+        (["a.", "b."], "a", 1),
+        (["c)", "d)"], "a", 3),
+        (["h.", "i.", "j."], "a", 8),
+        (["i.", "j."], "a", 9),
+        (["v."], "a", 22),
+        (["C.", "D."], "A", 3),
+        (["(3)", "(4)"], "1", 3),
+        (["v.", None, "vii."], "i", 5),
+        (["0" * 5000 + "3."], "1", 3),
+        (["\uff10" * 9 + "\uff13."], "1", 3),
+        (["(999999999)", "(1000000000)"], "1", 999999999),
+        (["999999999.", "1000000000."], "1", 999999999),
+    ],
+)
+def test_numbering_style_and_start_are_kept(markers, style, start):
+    doc = DoclingDocument(name="Steps")
+    group = doc.add_list_group()
+    for marker in markers:
+        doc.add_list_item("Step", parent=group, enumerated=True, marker=marker)
+    result = export_docling(doc, strict=True)
+    marker = {"kind": "ordered", "style": style, "delimiter": "."}
+    if start != 1:
+        marker["start"] = start
+    assert result.ast["children"][0]["marker"] == marker
+    (parsed,) = json.loads(_native.parse_json(result.value))["children"]
+    assert len(parsed["children"]) == len(markers)
+    html = _native.to_html(result.value)
+    assert ('type="%s"' % style in html) == (style != "1")
+    assert ('start="%d"' % start in html) == (start != 1)
+
+
+@pytest.mark.parametrize(
+    "markers",
+    [
+        ["1.1.", "1.2."],
+        ["aa."],
+        ["iiii."],
+        ["a.", "c."],
+        ["i.", "2."],
+        ["c.", "2."],
+        ["(3)", "(5)"],
+        ["", "-"],
+        [None, None],
+        ["(i", "(ii"],
+        ["(" + "9" * 5000 + ")"],
+    ],
+)
+def test_numbering_without_a_native_sequence_stays_decimal(markers):
+    doc = DoclingDocument(name="Steps")
+    group = doc.add_list_group()
+    for marker in markers:
+        doc.add_list_item("Step", parent=group, enumerated=True, marker=marker)
+    assert export_docling(doc, strict=True).value == ". Step\n" * len(markers)
+
+
+def test_a_marker_with_too_many_digits_is_reported():
+    doc = DoclingDocument(name="Digits")
+    doc.add_list_item("Step", parent=doc.add_list_group(), enumerated=True, marker="9" * 5000 + ".")
+    result = export_docling(doc)
+    assert result.value == ". Step\n"
+    assert [entry["code"] for entry in result.diagnostics] == ["list-numbering-normalized"]
+
+
+def test_letters_used_as_bullets_are_not_numbering():
+    doc = DoclingDocument(name="Bullets")
+    group = doc.add_list_group()
+    for marker in ("o", "o"):
+        doc.add_list_item("Point", parent=group, enumerated=False, marker=marker)
+    assert export_docling(doc, strict=True).value == "- Point\n- Point\n"

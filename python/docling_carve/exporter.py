@@ -8,7 +8,7 @@ from io import BytesIO
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from PIL import Image
 from ._native import render_ast_json, ENGINE_VERSION, __version__
@@ -16,6 +16,64 @@ from ._native import render_ast_json, ENGINE_VERSION, __version__
 
 from .result import DoclingExport, DoclingExportError
 from .validation import validate_document
+
+
+_ROMAN = re.compile(r"(?=.)m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})")
+_ROMAN_DIGITS = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}
+# Carve list starts have at most nine digits.
+_MAX_LIST_START = 999_999_999
+
+
+def _decimal(marker: Optional[str]) -> Optional[int]:
+    """The number of a plain decimal marker, unless it has more digits than any list needs."""
+    if re.match(r"^\d+[.)]?$", marker or "") is None:
+        return None
+    number = 0
+    for digit in marker.rstrip(".)\n"):
+        number = number * 10 + int(digit)
+        if number >= 10**18:
+            return None
+    return number
+
+
+def _list_number(marker: Optional[str], style: str) -> Optional[int]:
+    """The number a list marker stands for in a Carve ordered list style."""
+    match = re.fullmatch(r"(\()?(\d+|[a-z]+|[A-Z]+)(?(1)\)|[.)]?)", marker or "")
+    if match is None:
+        return None
+    text = match[2]
+    if style == "1" or text.isdigit():
+        return _decimal(text) if style == "1" else None
+    if text.isupper() != style.isupper():
+        return None
+    text = text.lower()
+    if style.lower() == "a":
+        return ord(text) - ord("a") + 1 if len(text) == 1 else None
+    if _ROMAN.fullmatch(text) is None:
+        return None
+    digits = [_ROMAN_DIGITS[letter] for letter in text]
+    return sum(
+        -digit if digit < following else digit for digit, following in zip(digits, [*digits[1:], 0])
+    )
+
+
+def _list_numbering(markers: List[Optional[str]]) -> Tuple[str, int]:
+    """The style and start that the whole list follows, or decimal numbering."""
+    # A lone letter other than i is alphabetic, as in Carve source.
+    letters = "iaIA" if re.fullmatch(r"\(?[iI][.)]?", markers[0] or "") else "aiAI"
+    for style in "1" + letters:
+        start = _list_number(markers[0], style)
+        if (
+            start is not None
+            and start <= _MAX_LIST_START
+            and all(
+                _list_number(marker, style) == number or not any(c.isalnum() for c in marker or "")
+                for number, marker in enumerate(markers, start)
+            )
+        ):
+            return style, start
+    start = _decimal(markers[0])
+    return "1", 1 if start is None or start > _MAX_LIST_START else start
 
 
 def export_docling(
@@ -689,7 +747,7 @@ def export_docling(
             destination_path = item_path + "/children"
             marker = re.match(r"^(\d+)[.)]?$", item.marker or "")
             expected = owner["start"] + len(owner["node"]["children"]) - 1
-            if item.enumerated != owner["ordered"] or marker and int(marker.group(1)) != expected:
+            if item.enumerated != owner["ordered"] or marker and _decimal(marker[0]) != expected:
                 diagnostic(
                     item,
                     "list-numbering-normalized",
@@ -715,14 +773,12 @@ def export_docling(
                 continue
             if children and all(isinstance(child, ListItem) for child in children):
                 ordered = children[0].enumerated
-                marker = re.match(r"^(\d+)[.)]?$", children[0].marker or "")
-                start = int(marker.group(1)) if ordered and marker else 1
-                # Carve list starts have at most nine digits.
-                if start > 999_999_999:
-                    start = 1
+                style, start = (
+                    _list_numbering([child.marker for child in children]) if ordered else ("1", 1)
+                )
                 list_path = destination_path + "/%d" % len(destination)
                 marker_field: Dict[str, str | int] = (
-                    {"kind": "ordered", "style": "1", "delimiter": "."}
+                    {"kind": "ordered", "style": style, "delimiter": "."}
                     if ordered
                     else {"kind": "bullet", "char": "-"}
                 )
