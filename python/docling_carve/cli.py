@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 from typing import Any
@@ -235,15 +236,16 @@ def main(argv: list[str] | None = None) -> int:
                 if args.command == "convert" and args.assets_dir is not None:
                     base = args.output.parent if args.output is not None else Path()
                     try:
-                        asset_prefix = (
-                            args.assets_dir.resolve().relative_to(base.resolve()).as_posix()
-                        )
+                        relative = args.assets_dir.resolve().relative_to(base.resolve()).as_posix()
                     except ValueError as error:
                         raise ValueError(
                             "Asset directory must be within the output document directory"
                             if args.output is not None
                             else "Asset directory must be within the working directory when writing to stdout"
                         ) from error
+                    # Without an output document, other characters keep the default prefix.
+                    if args.output is not None or re.fullmatch(r"[A-Za-z0-9._/-]+", relative):
+                        asset_prefix = relative
                 result = _result(source, args, asset_prefix=asset_prefix)
                 if bundle is not None:
                     result.write_bundle(

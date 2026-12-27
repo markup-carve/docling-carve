@@ -303,6 +303,10 @@ def test_stdout_image_references_match_the_assets_directory(tmp_path):
     assert result.returncode == 0, result.stderr
     (asset,) = (tmp_path / "out/img").iterdir()
     assert f"](out/img/{asset.name})" in result.stdout
+    result = cli("convert", "-", "--assets-dir", "my images", stdin=picture_payload(), cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert f"](assets/{asset.name})" in result.stdout
+    assert (tmp_path / "my images" / asset.name).is_file()
     result = cli("convert", "-", "--assets-dir", "..", stdin=picture_payload(), cwd=tmp_path)
     assert result.returncode == 1 and "working directory" in result.stderr
 
