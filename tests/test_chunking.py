@@ -143,7 +143,7 @@ def test_a_long_list_below_a_paragraph_splits_between_its_items(chunk):
     group = doc.add_list_group(parent=parent)
     for number in range(1, 5):
         doc.add_list_item("one two", parent=group, enumerated=True, marker=f"{number}.")
-    chunks = chunk(doc, 7)
+    chunks = chunk(doc, 7, merge_peers=False)
     assert texts(chunks) == [
         "intro\n",
         ". one two\n. one two\n",
