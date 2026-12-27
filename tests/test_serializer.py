@@ -109,6 +109,16 @@ def test_a_rich_cell_and_the_document_root_are_written_once():
     assert [serializer.serialize(visited=visited).text for _ in range(2)] == ["note\n", ""]
 
 
+def test_bare_code_follows_layers_and_inline_scope():
+    doc = DoclingDocument(name="bare")
+    heading = doc.add_heading("")
+    code = doc.add_code("a\nb\n", parent=heading)
+    bare = {"item": code, "format_code_blocks": False}
+    assert CarveDocSerializer(doc).serialize(**bare).text == "a\nb\n"
+    assert CarveDocSerializer(doc).serialize(**bare, is_inline_scope=True).text == "a b"
+    assert CarveDocSerializer(doc, included_content_layers=[]).serialize(**bare).text == ""
+
+
 def test_a_failed_export_marks_nothing_visited():
     doc = DoclingDocument(name="retry")
     doc.add_picture()

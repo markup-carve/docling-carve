@@ -99,10 +99,12 @@ class CarveDocSerializer(BaseDocSerializer):
             # Docling's code chunkers parse the bare code and discard any other output.
             if visited is not None:
                 visited.add(item.self_ref)
-            layers = self.options.get("included_content_layers") or [ContentLayer.BODY]
+            layers = self.options.get("included_content_layers")
+            layers = [ContentLayer.BODY] if layers is None else layers
             if item.content_layer not in {ContentLayer(layer) for layer in layers}:
                 return SerializationResult()
-            return SerializationResult(text=item.text, spans=[Span(item=item)])
+            text = self._inline_text(item.text, item) if is_inline_scope else item.text
+            return SerializationResult(text=text, spans=[Span(item=item)])
         self.last_export = export_docling(self.doc, root=item, **self.options)
         refs = {entry["ref"] for entry in self.last_export.provenance}
         nodes = self._selected_nodes(item)
@@ -113,9 +115,7 @@ class CarveDocSerializer(BaseDocSerializer):
                 visited.add(self.doc.body.self_ref)
         text = self.last_export.value
         if is_inline_scope:
-            text = text.rstrip("\n")
-            if item is not None and _in_heading(item, self.doc):
-                text = text.replace("\n", " ")
+            text = self._inline_text(text, item)
         return SerializationResult(
             text=text,
             spans=[
@@ -124,6 +124,12 @@ class CarveDocSerializer(BaseDocSerializer):
                 if isinstance(node, DocItem) and node.self_ref in refs
             ],
         )
+
+    def _inline_text(self, text: str, item: NodeItem | None) -> str:
+        text = text.rstrip("\n")
+        if item is not None and _in_heading(item, self.doc):
+            text = text.replace("\n", " ")
+        return text
 
     def get_parts(self, item: NodeItem | None = None, **kwargs: Any) -> list[SerializationResult]:
         return [self.serialize(item=item, **kwargs)]
