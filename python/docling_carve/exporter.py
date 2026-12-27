@@ -26,10 +26,10 @@ _ROMAN_DIGITS = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000
 
 def _list_number(marker: Optional[str], style: str) -> Optional[int]:
     """The number a list marker stands for in a Carve ordered list style."""
-    match = re.fullmatch(r"\(?(\d+|[a-z]+|[A-Z]+)[.)]?", marker or "")
+    match = re.fullmatch(r"(\()?(\d{1,20}|[a-z]+|[A-Z]+)(?(1)\)|[.)]?)", marker or "")
     if match is None:
         return None
-    text = match[1]
+    text = match[2]
     if style == "1" or text.isdigit():
         return int(text) if style == "1" and text.isdigit() else None
     if text.isupper() != style.isupper():
@@ -45,33 +45,22 @@ def _list_number(marker: Optional[str], style: str) -> Optional[int]:
     )
 
 
-def _list_style(markers: List[Optional[str]]) -> str:
-    """Choose the ordered style that fits the first marker and, if ambiguous, the second."""
-    first = markers[0]
-    # A lone letter other than i is alphabetic, as in Carve source.
-    letters = "iaIA" if re.fullmatch(r"\(?[iI][.)]?", first or "") else "aiAI"
-    styles = [style for style in letters if _list_number(first, style) is not None]
-    for style in styles:
-        number = _list_number(first, style)
-        if len(markers) > 1 and _list_number(markers[1], style) == (number or 0) + 1:
-            return style
-    return styles[0] if styles else "1"
-
-
 def _list_numbering(markers: List[Optional[str]]) -> Tuple[str, int]:
     """The style and start that the whole list follows, or decimal numbering."""
-    style = _list_style(markers[:2])
-    start = _list_number(markers[0], style)
-    if (
-        start is not None
-        and start <= _MAX_LIST_START
-        and all(
-            _list_number(marker, style) == number or not any(c.isalnum() for c in marker or "")
-            for number, marker in enumerate(markers, start)
-        )
-    ):
-        return style, start
-    decimal = re.match(r"^(\d+)[.)]?$", markers[0] or "")
+    # A lone letter other than i is alphabetic, as in Carve source.
+    letters = "iaIA" if re.fullmatch(r"\(?[iI][.)]?", markers[0] or "") else "aiAI"
+    for style in "1" + letters:
+        start = _list_number(markers[0], style)
+        if (
+            start is not None
+            and start <= _MAX_LIST_START
+            and all(
+                _list_number(marker, style) == number or not any(c.isalnum() for c in marker or "")
+                for number, marker in enumerate(markers, start)
+            )
+        ):
+            return style, start
+    decimal = re.match(r"^(\d{1,20})[.)]?$", markers[0] or "")
     start = int(decimal.group(1)) if decimal else 1
     return "1", start if start <= _MAX_LIST_START else 1
 

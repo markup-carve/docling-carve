@@ -60,6 +60,7 @@ def test_nested_default_start_keeps_independent_numbering():
         (["v."], "a", 22),
         (["C.", "D."], "A", 3),
         (["(3)", "(4)"], "1", 3),
+        (["v.", None, "vii."], "i", 5),
     ],
 )
 def test_numbering_style_and_start_are_kept(markers, style, start):
@@ -91,6 +92,8 @@ def test_numbering_style_and_start_are_kept(markers, style, start):
         ["(3)", "(5)"],
         ["", "-"],
         [None, None],
+        ["(i", "(ii"],
+        ["(" + "9" * 5000 + ")"],
     ],
 )
 def test_numbering_without_a_native_sequence_stays_decimal(markers):
