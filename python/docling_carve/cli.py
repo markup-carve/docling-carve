@@ -76,7 +76,7 @@ def parser() -> argparse.ArgumentParser:
         "--bundle", type=Path, help="write source, report, AST, preview, original JSON, and assets"
     )
     convert.add_argument(
-        "--format", choices=["carve", "report-json", "ast-json", "html"], default="carve"
+        "--format", choices=["carve", "report-json", "ast-json", "html"], help="default: carve"
     )
     convert.add_argument(
         "--report", type=Path, help="write a JSON report alongside a single output"
@@ -198,8 +198,12 @@ def main(argv: list[str] | None = None) -> int:
             inputs = args.inputs
             if len(inputs) > 1 and args.bundle is None:
                 raise ValueError("Multiple inputs require --bundle")
-            if len(inputs) > 1 and (args.report is not None or args.assets_dir is not None):
-                raise ValueError("Batch bundles carry their own reports and assets")
+            if args.bundle is not None and (
+                args.report is not None or args.assets_dir is not None or args.format is not None
+            ):
+                raise ValueError(
+                    "--bundle cannot be combined with --report, --assets-dir, or --format"
+                )
             if args.inputs.count("-") > 1:
                 raise ValueError("Stdin can only be consumed once")
             bundles = [
@@ -229,27 +233,19 @@ def main(argv: list[str] | None = None) -> int:
         for source, bundle in zip(inputs, bundles):
             try:
                 asset_prefix = "assets"
-                if (
-                    args.command == "convert"
-                    and args.assets_dir is not None
-                    and args.output is not None
-                ):
+                if args.command == "convert" and args.assets_dir is not None:
+                    base = args.output.parent if args.output is not None else Path()
                     try:
-                        asset_prefix = (
-                            args.assets_dir.resolve()
-                            .relative_to(args.output.parent.resolve())
-                            .as_posix()
-                        )
+                        relative = args.assets_dir.resolve().relative_to(base.resolve()).as_posix()
                     except ValueError as error:
                         raise ValueError(
                             "Asset directory must be within the output document directory"
+                            if args.output is not None
+                            else "Asset directory must be within the working directory when writing to stdout"
                         ) from error
-                elif args.command == "convert" and args.assets_dir is not None and bundle is None:
-                    target = args.assets_dir.resolve()
-                    if target.is_relative_to(Path().resolve()):
-                        relative = target.relative_to(Path().resolve()).as_posix()
-                        if re.fullmatch(r"[A-Za-z0-9._/-]+", relative):
-                            asset_prefix = relative
+                    # Without an output document, other characters keep the default prefix.
+                    if args.output is not None or re.fullmatch(r"[A-Za-z0-9._/-]+", relative):
+                        asset_prefix = relative
                 result = _result(source, args, asset_prefix=asset_prefix)
                 if bundle is not None:
                     result.write_bundle(
@@ -268,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
                         "ast-json": lambda: (
                             json.dumps(result.ast, ensure_ascii=False, indent=2) + "\n"
                         ),
-                    }[args.format]()
+                    }[args.format or "carve"]()
                     if args.output:
                         _write(args.output, value, args.force)
                     else:

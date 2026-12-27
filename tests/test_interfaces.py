@@ -303,28 +303,21 @@ def test_stdout_image_references_match_the_assets_directory(tmp_path):
     assert result.returncode == 0, result.stderr
     (asset,) = (tmp_path / "out/img").iterdir()
     assert f"](out/img/{asset.name})" in result.stdout
-    for target in ("../beside", "my images"):
-        cwd = tmp_path / "work"
-        cwd.mkdir(exist_ok=True)
-        result = cli("convert", "-", "--assets-dir", target, stdin=picture_payload(), cwd=cwd)
-        assert result.returncode == 0, result.stderr
-        assert f"](assets/{asset.name})" in result.stdout
-        assert (cwd / target / asset.name).is_file()
-
-
-def test_a_bundle_keeps_its_own_asset_directory(tmp_path):
-    result = cli(
-        "convert",
-        "-",
-        "--bundle",
-        "out",
-        "--assets-dir",
-        "img",
-        stdin=picture_payload(),
-        cwd=tmp_path,
-    )
+    result = cli("convert", "-", "--assets-dir", "my images", stdin=picture_payload(), cwd=tmp_path)
     assert result.returncode == 0, result.stderr
-    assert len(list((tmp_path / "out/assets").iterdir())) == 1
+    assert f"](assets/{asset.name})" in result.stdout
+    assert (tmp_path / "my images" / asset.name).is_file()
+    result = cli("convert", "-", "--assets-dir", "..", stdin=picture_payload(), cwd=tmp_path)
+    assert result.returncode == 1 and "working directory" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "extra", [["--report", "r.json"], ["--assets-dir", "img"], ["--format", "carve"]]
+)
+def test_bundle_refuses_options_it_would_ignore(tmp_path, extra):
+    result = cli("convert", "-", "--bundle", "out", *extra, stdin=picture_payload(), cwd=tmp_path)
+    assert result.returncode == 1 and "--bundle cannot be combined" in result.stderr
+    assert not list(tmp_path.iterdir())
 
 
 def test_bundle_destinations_must_not_contain_one_another(tmp_path):
