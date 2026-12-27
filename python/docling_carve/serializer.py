@@ -126,7 +126,7 @@ class CarveDocSerializer(BaseDocSerializer):
         )
 
     def _inline_text(self, text: str, item: NodeItem | None) -> str:
-        text = text.rstrip("\n")
+        text = text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
         if item is not None and _in_heading(item, self.doc):
             text = text.replace("\n", " ")
         return text
