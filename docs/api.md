@@ -41,7 +41,7 @@ print(serialized.text)
 report = serializer.last_export
 ```
 
-`CarveDocSerializer(doc=document, **options)` also supports `serialize(item=node)` for a subtree. Serialization spans identify exported Docling items. `get_parts()` returns one result for the requested subtree; it does not create chunk boundaries. Metadata serialization returns no source text, while the export report and snapshot retain the unsupported metadata context.
+`CarveDocSerializer(doc=document, **options)` also supports `serialize(item=node)` for a subtree. Serialization spans identify exported Docling items, including the text runs of inline groups. Docling's chunkers can use the provider: `serialize()` accepts their `visited` set and `is_inline_scope` flag, and adds every consumed reference to `visited`. A caption passed with `visited` returns no text because its table, picture, or code block writes it. `get_parts()` returns one result for the requested subtree; it does not create chunk boundaries. Metadata serialization returns no source text, while the export report and snapshot retain the unsupported metadata context.
 
 ## Extraction
 

@@ -215,6 +215,58 @@ def export_docling(
                 return
             nodes.pop(end)
 
+    def inline_runs(
+        group: Any, path: str, sources: List[Any], heading: Any = None
+    ) -> List[Dict[str, Any]]:
+        """Consume an inline group, adding each contributing text item to sources."""
+        nodes: List[Dict[str, Any]] = []
+        joined = False
+        for child, _ in document.iterate_items(
+            root=group,
+            with_groups=True,
+            traverse_pictures=False,
+            included_content_layers=layers,
+        ):
+            consumed.add(child.self_ref)
+            if isinstance(child, TextItem):
+                text = child.text
+                if heading is not None:
+                    text = re.sub(r"\r\n|[\r\n]", " ", text)
+                    joined = joined or text != child.text
+                run = text_nodes(child, text)
+                if run:
+                    sources.append(child)
+                nodes.extend(run)
+                if child.label.value not in ("text", "paragraph", "caption"):
+                    diagnostic(
+                        child,
+                        "inline-role-flattened",
+                        "Inline text role became a formatted text run.",
+                        path,
+                    )
+            elif not isinstance(child, GroupItem):
+                diagnostic(
+                    child,
+                    "inline-item-dropped",
+                    "Non-text inline item is not represented in the paragraph.",
+                    path,
+                )
+        if joined:
+            diagnostic(
+                heading,
+                "heading-linebreaks-normalized",
+                "Heading line breaks became spaces in native source.",
+                path,
+            )
+        return nodes
+
+    def heading_group(item: Any) -> Any:
+        """The leading inline group that holds the text of a rich heading."""
+        if item.text.strip() or not item.children:
+            return None
+        child = item.children[0].resolve(document)
+        return child if isinstance(child, InlineGroup) and child.content_layer in layers else None
+
     def normalize_breaks(item: Any, nodes: List[Dict[str, Any]]) -> None:
         """Apply the text_nodes line break rules across a sequence of runs."""
         leaves: List[Dict[str, Any]] = []
@@ -720,37 +772,9 @@ def export_docling(
         diagnostic_start = len(diagnostics)
         pages = [prov.model_dump(mode="json") for prov in getattr(item, "prov", [])]
         block: Optional[Dict[str, Any]] = None
+        inline_sources: List[Any] = []
         if isinstance(item, InlineGroup):
-            runs = list(
-                document.iterate_items(
-                    root=item,
-                    with_groups=True,
-                    traverse_pictures=False,
-                    included_content_layers=layers,
-                )
-            )
-            consumed.update(child.self_ref for child, _ in runs if child.self_ref != item.self_ref)
-            inline = []
-            for child, _ in runs:
-                if isinstance(child, TextItem):
-                    inline.extend(text_nodes(child))
-                    pages.extend(
-                        prov.model_dump(mode="json") for prov in getattr(child, "prov", [])
-                    )
-                    if child.label.value not in ("text", "paragraph", "caption"):
-                        diagnostic(
-                            child,
-                            "inline-role-flattened",
-                            "Inline text role became a formatted text run.",
-                            path,
-                        )
-                elif not isinstance(child, GroupItem):
-                    diagnostic(
-                        child,
-                        "inline-item-dropped",
-                        "Non-text inline item is not represented in the paragraph.",
-                        path,
-                    )
+            inline = inline_runs(item, path, inline_sources)
             normalize_breaks(item, inline)
             block = {"type": "paragraph", "children": inline} if inline else None
         elif isinstance(item, TableItem):
@@ -822,7 +846,12 @@ def export_docling(
                         "Heading line breaks became spaces in native source.",
                         path,
                     )
-                if not heading_text.strip():
+                group = heading_group(item)
+                if group is not None:
+                    heading_nodes = inline_runs(group, path, inline_sources, item)
+                else:
+                    heading_nodes = text_nodes(item, heading_text) if heading_text.strip() else []
+                if not visible(heading_nodes):
                     diagnostic(
                         item,
                         "empty-heading-omitted",
@@ -832,7 +861,7 @@ def export_docling(
                 block = {
                     "type": "heading",
                     "level": min(level, 6),
-                    "children": text_nodes(item, heading_text) if heading_text.strip() else [],
+                    "children": heading_nodes,
                 }
             elif label == "code":
                 # C2-A-045: the value holds the final line break.
@@ -894,6 +923,17 @@ def export_docling(
                             "pages": [prov.model_dump(mode="json") for prov in caption_item.prov],
                         }
                     )
+            for source in inline_sources:
+                source_pages = [prov.model_dump(mode="json") for prov in source.prov]
+                pages.extend(source_pages)
+                provenance.append(
+                    {
+                        "path": path,
+                        "ref": source.self_ref,
+                        "role": "inline-text",
+                        "pages": source_pages,
+                    }
+                )
             provenance.append({"path": path, "ref": item.self_ref, "pages": pages, "depth": depth})
         if isinstance(item, FloatingItem):
             for key in ("footnotes", "references"):

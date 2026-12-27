@@ -4,7 +4,7 @@ The adapter uses Docling Core 2.99 or newer within major version 2 and the Carve
 
 | Docling content | Carve output | Review conditions |
 | --- | --- | --- |
-| Title and section heading | Heading levels 1 through 6 | Deeper levels are clamped |
+| Title and section heading | Heading levels 1 through 6, with inline formatting | Deeper levels are clamped |
 | Text runs and inline groups | Paragraph with strong, emphasis, underline, strike, subscript, superscript, and links | Embedded blank lines and unsupported inline roles are normalized |
 | Lists and nested list groups | Ordered or unordered lists | Inconsistent numeric markers and malformed groups need review; an empty item keeps its position as `- %%` |
 | Code | Fenced code with known language | Captions become code block captions |

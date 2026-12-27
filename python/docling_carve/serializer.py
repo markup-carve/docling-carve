@@ -8,11 +8,22 @@ from docling_core.transforms.serializer.base import (
     SerializationResult,
     Span,
 )
-from docling_core.types.doc import DocItem, DoclingDocument, FloatingItem, NodeItem
+from docling_core.types.doc import (
+    ContentLayer,
+    DocItem,
+    DoclingDocument,
+    FloatingItem,
+    NodeItem,
+    TextItem,
+)
 from ._native import render_ast_json
 from .exporter import export_docling
 from .result import DoclingExport
 import json
+
+
+def _caption_refs(nodes: list[NodeItem]) -> set[str]:
+    return {ref.cref for node in nodes if isinstance(node, FloatingItem) for ref in node.captions}
 
 
 class CarveDocSerializer(BaseDocSerializer):
@@ -21,20 +32,55 @@ class CarveDocSerializer(BaseDocSerializer):
         self.options = options
         self.last_export: DoclingExport | None = None
 
-    def serialize(self, *, item: NodeItem | None = None, **kwargs: Any) -> SerializationResult:
-        if kwargs:
-            raise TypeError("Pass exporter options when constructing CarveDocSerializer")
-        self.last_export = export_docling(self.doc, root=item, **self.options)
-        refs = {entry["ref"] for entry in self.last_export.provenance}
-        nodes = [
+    def _selected_nodes(self, root: NodeItem | None = None) -> list[NodeItem]:
+        layers = self.options.get("included_content_layers")
+        return [
             node
             for node, _ in self.doc.iterate_items(
-                root=item, with_groups=True, traverse_pictures=False
+                root=root,
+                with_groups=True,
+                traverse_pictures=False,
+                included_content_layers=(
+                    None if layers is None else {ContentLayer(layer) for layer in layers}
+                ),
             )
-            if isinstance(node, DocItem) and node.self_ref in refs
         ]
+
+    def serialize(
+        self,
+        *,
+        item: NodeItem | None = None,
+        visited: set[str] | None = None,
+        is_inline_scope: bool = False,
+        **kwargs: Any,
+    ) -> SerializationResult:
+        """Serialize a subtree, adding the references it consumed to visited."""
+        if kwargs:
+            raise TypeError("Pass exporter options when constructing CarveDocSerializer")
+        if visited is not None:
+            if item is None or item.self_ref == self.doc.body.self_ref:
+                if self.doc.body.self_ref in visited:
+                    return SerializationResult()
+            elif isinstance(item, TextItem) and item.self_ref in _caption_refs(
+                self._selected_nodes()
+            ):
+                # The floating item that owns the caption writes it.
+                visited.add(item.self_ref)
+                return SerializationResult()
+        self.last_export = export_docling(self.doc, root=item, **self.options)
+        refs = {entry["ref"] for entry in self.last_export.provenance}
+        nodes = self._selected_nodes(item)
+        if visited is not None:
+            visited.update(node.self_ref for node in nodes)
+            visited.update(_caption_refs(nodes))
+        text = self.last_export.value
         return SerializationResult(
-            text=self.last_export.value, spans=[Span(item=node) for node in nodes]
+            text=text.rstrip("\n") if is_inline_scope else text,
+            spans=[
+                Span(item=node)
+                for node in nodes
+                if isinstance(node, DocItem) and node.self_ref in refs
+            ],
         )
 
     def get_parts(self, item: NodeItem | None = None, **kwargs: Any) -> list[SerializationResult]:
