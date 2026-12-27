@@ -95,6 +95,14 @@ class CarveDocSerializer(BaseDocSerializer):
                 if item.self_ref in self._pass[1]:
                     visited.add(item.self_ref)
                     return SerializationResult()
+        if isinstance(item, CodeItem) and not fenced:
+            # Docling's code chunkers parse the bare code and discard any other output.
+            if visited is not None:
+                visited.add(item.self_ref)
+            layers = self.options.get("included_content_layers") or [ContentLayer.BODY]
+            if item.content_layer not in {ContentLayer(layer) for layer in layers}:
+                return SerializationResult()
+            return SerializationResult(text=item.text, spans=[Span(item=item)])
         self.last_export = export_docling(self.doc, root=item, **self.options)
         refs = {entry["ref"] for entry in self.last_export.provenance}
         nodes = self._selected_nodes(item)
@@ -104,9 +112,6 @@ class CarveDocSerializer(BaseDocSerializer):
             if item is None or item.self_ref == self.doc.body.self_ref:
                 visited.add(self.doc.body.self_ref)
         text = self.last_export.value
-        if isinstance(item, CodeItem) and not fenced and item.self_ref in refs:
-            # Docling's code chunkers parse the bare code.
-            text = item.text
         if is_inline_scope:
             text = text.rstrip("\n")
             if item is not None and _in_heading(item, self.doc):

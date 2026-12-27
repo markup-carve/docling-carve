@@ -126,7 +126,12 @@ def test_chunker_options_for_code_and_headings():
     assert serializer.serialize(item=code, format_code_blocks=False, visited=set()).text == "x = 1"
     assert serializer.serialize(item=code).text == "```\nx = 1\n```\n"
     note = doc.add_code("y", content_layer=ContentLayer.NOTES)
-    assert serializer.serialize(item=note, format_code_blocks=False).text.strip() == ""
+    assert serializer.serialize(item=note, format_code_blocks=False).text == ""
+    child = doc.add_text(label=DocItemLabel.TEXT, text="prose", parent=code)
+    visited = set()
+    result = serializer.serialize(item=code, format_code_blocks=False, visited=visited)
+    assert (result.text, refs(result), visited) == ("x = 1", [code.self_ref], {code.self_ref})
+    assert serializer.serialize(item=child, visited=visited).text == "prose\n"
     group = inline(doc, ("a\n", False), ("b", True), parent=doc.add_heading("", level=1))
     assert serializer.serialize(item=group, is_inline_scope=True).text == "a *b*"
     assert (
