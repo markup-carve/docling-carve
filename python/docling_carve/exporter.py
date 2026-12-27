@@ -26,11 +26,14 @@ _MAX_LIST_START = 999_999_999
 
 def _decimal(marker: Optional[str]) -> Optional[int]:
     """The number of a plain decimal marker, unless it has more digits than any list needs."""
-    match = re.match(r"^(\d+)[.)]?$", marker or "")
-    if match is None:
+    if re.match(r"^\d+[.)]?$", marker or "") is None:
         return None
-    digits = "".join(str(int(digit)) for digit in match[1]).lstrip("0")
-    return int(digits or "0") if len(digits) <= 18 else None
+    number = 0
+    for digit in marker.rstrip(".)\n"):
+        number = number * 10 + int(digit)
+        if number >= 10**18:
+            return None
+    return number
 
 
 def _list_number(marker: Optional[str], style: str) -> Optional[int]:
