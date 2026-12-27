@@ -142,6 +142,7 @@ def export_docling(
                             root=cell.ref.resolve(document),
                             with_groups=True,
                             traverse_pictures=False,
+                            included_content_layers=layers,
                         )
                     )
 
@@ -223,10 +224,13 @@ def export_docling(
             for node in nodes
         )
 
+    def selected_captions(item: Any) -> List[Any]:
+        resolved = [ref.resolve(document) for ref in item.captions]
+        return [caption for caption in resolved if caption.content_layer in layers]
+
     def caption_nodes(item: Any) -> List[Dict[str, Any]]:
         nodes: List[Dict[str, Any]] = []
-        for ref in item.captions:
-            caption = ref.resolve(document)
+        for caption in selected_captions(item):
             if nodes:
                 nodes.append({"type": "text", "value": " "})
             value = re.sub(r"\r\n|[\r\n]", " ", caption.text)
@@ -239,6 +243,87 @@ def export_docling(
             nodes.extend(text_nodes(caption, value))
         return nodes
 
+    def has_excluded_content(root: Any, seen: set[str]) -> bool:
+        for node, _ in document.iterate_items(
+            root=root,
+            with_groups=True,
+            traverse_pictures=True,
+            included_content_layers=set(ContentLayer),
+        ):
+            if node.self_ref in seen:
+                continue
+            seen.add(node.self_ref)
+            if node.content_layer not in layers:
+                return True
+            linked = list(node.captions) if isinstance(node, FloatingItem) else []
+            if isinstance(node, TableItem):
+                linked += [c.ref for c in node.data.table_cells if isinstance(c, RichTableCell)]
+            if any(has_excluded_content(ref.resolve(document), seen) for ref in linked):
+                return True
+        return False
+
+    def inline_owner(node: Any) -> Optional[str]:
+        """The outermost inline group that directly holds a text run."""
+        owner = None
+        # Parent references are not validated, so a cycle must end the walk.
+        visited: set[str] = set()
+        while node.parent is not None and node.parent.cref not in visited:
+            visited.add(node.parent.cref)
+            node = node.parent.resolve(document)
+            if not isinstance(node, InlineGroup):
+                break
+            owner = node.self_ref
+        return owner
+
+    def cell_text(cell: Any, sources: List[Any], seen: set[str]) -> str:
+        """Flatten a cell to text, adding each contributing item to sources."""
+        if not isinstance(cell, RichTableCell):
+            return cell.text
+        root = cell.ref.resolve(document)
+        parts: List[str] = []
+        previous_owner: Optional[str] = None
+        for node, _ in document.iterate_items(
+            root=root,
+            with_groups=True,
+            traverse_pictures=False,
+            included_content_layers=layers,
+        ):
+            if node.self_ref in seen:
+                continue
+            seen.add(node.self_ref)
+            if isinstance(node, TextItem):
+                sources.append(node)
+                owner = inline_owner(node)
+                if owner is not None and owner == previous_owner:
+                    parts[-1] += node.text
+                else:
+                    parts.append(node.text)
+                previous_owner = owner
+            if isinstance(node, FloatingItem):
+                if isinstance(node, TableItem):
+                    previous_owner = None
+                    sources.append(node)
+                for caption in selected_captions(node):
+                    if caption.self_ref not in seen:
+                        seen.add(caption.self_ref)
+                        sources.append(caption)
+                        parts.append(caption.text)
+                        previous_owner = None
+                if not isinstance(node, TableItem):
+                    continue
+                parts.extend(
+                    cell_text(nested, sources, seen)
+                    for nested in sorted(
+                        node.data.table_cells,
+                        key=lambda c: (c.start_row_offset_idx, c.start_col_offset_idx),
+                    )
+                )
+        value = " ".join(part for part in parts if part)
+        if value.strip():
+            return value
+        # The supplied text covers every layer, so it may only stand in when nothing is excluded.
+        return "" if has_excluded_content(root, set()) else cell.text
+
     def cell_content(value: str) -> List[Dict[str, Any]]:
         text = [{"type": "text", "value": value}] if value else []
         return [{"type": "cell_paragraph", "children": text}]
@@ -246,7 +331,7 @@ def export_docling(
     def caption_block(nodes: List[Dict[str, Any]]) -> Dict[str, Any]:
         return {"type": "caption", "children": [{"type": "paragraph", "children": nodes}]}
 
-    def table(item: Any, path: str) -> Optional[Dict[str, Any]]:
+    def table(item: Any, path: str) -> Dict[str, Any]:
         provenance_start = len(provenance)
         table_diagnostic_start = len(diagnostics)
         data = item.data
@@ -263,35 +348,21 @@ def export_docling(
                 raise ValueError("%s: cell is outside the table" % item.self_ref)
             if r1 - r0 != cell.row_span or c1 - c0 != cell.col_span:
                 raise ValueError("%s: inconsistent cell span and offsets" % item.self_ref)
-            value = cell.text
+            sources: List[Any] = []
+            value = cell_text(cell, sources, set())
             cell_path = "%s/rows/%d/cells/%d" % (path, r0, c0)
             if isinstance(cell, RichTableCell):
-                root = cell.ref.resolve(document)
-                descendants = list(
-                    document.iterate_items(root=root, with_groups=True, traverse_pictures=False)
-                )
-                consumed.update(node.self_ref for node, _ in descendants)
-                value = " ".join(node.text for node, _ in descendants if isinstance(node, TextItem))
-                for node, _ in descendants:
-                    if isinstance(node, TextItem):
-                        provenance.append(
-                            {
-                                "path": cell_path,
-                                "ref": node.self_ref,
-                                "role": "rich-cell-text",
-                                "pages": [prov.model_dump(mode="json") for prov in node.prov],
-                            }
-                        )
+                for node in sources:
+                    provenance.append(
+                        {
+                            "path": cell_path,
+                            "ref": node.self_ref,
+                            "role": "rich-cell-text",
+                            "pages": [prov.model_dump(mode="json") for prov in node.prov],
+                        }
+                    )
                 diagnostic(
                     item, "block-cell-flattened", "Rich cell blocks became inline text.", cell_path
-                )
-            if not value.strip() and (cell.row_span > 1 or cell.col_span > 1):
-                value = "[empty]"
-                diagnostic(
-                    item,
-                    "empty-merged-cell-placeholder",
-                    "An empty merged cell uses [empty] to retain its geometry in native source.",
-                    cell_path,
                 )
             if "\n" in value or "\r" in value:
                 value = re.sub(r"\r\n|[\r\n]", " ", value)
@@ -380,41 +451,6 @@ def export_docling(
             }
             for row in grid
         ]
-        retained = [
-            index
-            for index, row in enumerate(rows)
-            if any(
-                cell.get("span")
-                or any(
-                    node.get("value", "").strip()
-                    for block in cell.get("children", [])
-                    for node in block.get("children", [])
-                )
-                for cell in row["children"]
-            )
-        ]
-        if len(retained) != len(rows):
-            retained_set = set(retained)
-            for index in range(len(rows)):
-                if index not in retained_set:
-                    diagnostic(
-                        item,
-                        "blank-table-row-omitted",
-                        "Blank source row %d has no native Carve spelling and was omitted." % index,
-                        path if retained or caption else None,
-                    )
-            remap = {old: new for new, old in enumerate(retained)}
-            for entry in provenance[provenance_start:] + diagnostics[table_diagnostic_start:]:
-                entry_path = entry.get("path")
-                if entry_path and entry_path.startswith(path + "/rows/"):
-                    suffix = entry_path[len(path + "/rows/") :]
-                    row, rest = suffix.split("/", 1)
-                    entry["path"] = (
-                        path + "/rows/%d/" % remap[int(row)] + rest if int(row) in remap else None
-                    )
-            rows = [rows[index] for index in retained]
-        if not rows:
-            return {"type": "paragraph", "children": caption} if caption else None
         # The leading all-header rows form a table_head; other rows form a table_body.
         head = 0
         while head < len(rows) and all(
@@ -445,14 +481,14 @@ def export_docling(
                     index,
                     column,
                 )
-        node: Dict[str, Any] = {
+        result: Dict[str, Any] = {
             "type": "table",
             "columns": [{"type": "table_column"} for _ in range(nc)],
             "children": groups,
         }
         if caption:
-            node["caption"] = caption_block(caption)
-        return node
+            result["caption"] = caption_block(caption)
+        return result
 
     contexts: List[Dict[str, Any]] = []
     for item, depth in items:
@@ -630,9 +666,9 @@ def export_docling(
                 assets[name] = payload
                 if sum(len(value) for value in assets.values()) > max_total_asset_bytes:
                     raise ValueError("Images exceed max_total_asset_bytes")
-                caption = caption_nodes(item)
+                caption_children = caption_nodes(item)
                 alt = " ".join(
-                    re.sub(r"\r\n|[\r\n]", " ", ref.resolve(document).text) for ref in item.captions
+                    re.sub(r"\r\n|[\r\n]", " ", caption.text) for caption in selected_captions(item)
                 )
                 target = {
                     "type": "image",
@@ -640,8 +676,8 @@ def export_docling(
                     "alt": alt,
                 }
                 block = {"type": "paragraph", "role": "image", "children": [target]}
-                if caption:
-                    block["caption"] = caption_block(caption)
+                if caption_children:
+                    block["caption"] = caption_block(caption_children)
         elif isinstance(item, TextItem):
             label = item.label.value
             if label in ("title", "section_header"):
@@ -729,8 +765,7 @@ def export_docling(
         if block is not None:
             destination.append(block)
             if isinstance(item, FloatingItem):
-                for ref in item.captions:
-                    caption_item = ref.resolve(document)
+                for caption_item in selected_captions(item):
                     provenance.append(
                         {
                             "path": path,

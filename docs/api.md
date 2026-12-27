@@ -9,7 +9,7 @@
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `strict` | `False` | Raise `DoclingExportError` when any diagnostic occurs |
-| `included_content_layers` | body | Select body, furniture, background, invisible, or notes |
+| `included_content_layers` | body | Select body, furniture, background, invisible, or notes; also applies to captions and rich table cells |
 | `asset_prefix` | `assets` | Relative URL directory used in source and report |
 | `asset_dir` | `None` | Write PNG assets after successful export |
 | `max_items` | 100000 | Bound document ownership nodes |
