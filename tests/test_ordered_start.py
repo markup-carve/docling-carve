@@ -110,6 +110,14 @@ def test_numbering_that_changes_is_reported(markers, reported):
     assert [d["code"] for d in result.diagnostics] == ["list-numbering-normalized"] * reported
 
 
+def test_a_line_end_after_a_marker_is_not_reported():
+    doc = DoclingDocument(name="Steps")
+    group = doc.add_list_group()
+    for marker in ("3.\n", "4.\n"):
+        doc.add_list_item("Step", parent=group, enumerated=True, marker=marker)
+    assert export_docling(doc, strict=True).ast["children"][0]["marker"]["start"] == 3
+
+
 def test_a_marker_with_too_many_digits_is_reported():
     doc = DoclingDocument(name="Digits")
     doc.add_list_item("Step", parent=doc.add_list_group(), enumerated=True, marker="9" * 5000 + ".")

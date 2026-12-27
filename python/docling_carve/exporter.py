@@ -757,6 +757,7 @@ def export_docling(
                 or marker
                 and _decimal(marker[0]) != expected
                 or numbered
+                and not marker
                 and _list_number(item.marker, owner["style"]) != expected
             ):
                 diagnostic(
