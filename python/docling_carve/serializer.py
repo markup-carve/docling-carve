@@ -27,8 +27,13 @@ import json
 
 
 def _in_heading(item: NodeItem, doc: DoclingDocument) -> bool:
+    """Whether an item holds the text of a rich heading."""
     parent = item.parent.resolve(doc) if item.parent else None
-    return isinstance(parent, (SectionHeaderItem, TitleItem))
+    return (
+        isinstance(parent, (SectionHeaderItem, TitleItem))
+        and not parent.text.strip()
+        and parent.children[0].cref == item.self_ref
+    )
 
 
 class CarveDocSerializer(BaseDocSerializer):
@@ -83,7 +88,6 @@ class CarveDocSerializer(BaseDocSerializer):
             if item is None or item.self_ref == self.doc.body.self_ref:
                 if self.doc.body.self_ref in visited:
                     return SerializationResult()
-                visited.add(self.doc.body.self_ref)
             else:
                 # A chunker passes the same set for every item of a document.
                 if self._pass is None or self._pass[0] is not visited:
@@ -91,18 +95,18 @@ class CarveDocSerializer(BaseDocSerializer):
                 if item.self_ref in self._pass[1]:
                     visited.add(item.self_ref)
                     return SerializationResult()
-        if isinstance(item, CodeItem) and not fenced:
-            # Docling's code chunkers parse the bare code.
-            if visited is not None:
-                visited.add(item.self_ref)
-            return SerializationResult(text=item.text, spans=[Span(item=item)])
         self.last_export = export_docling(self.doc, root=item, **self.options)
         refs = {entry["ref"] for entry in self.last_export.provenance}
         nodes = self._selected_nodes(item)
         if visited is not None:
             visited.update(node.self_ref for node in nodes)
             visited.update(self._written_by_owner(nodes))
+            if item is None or item.self_ref == self.doc.body.self_ref:
+                visited.add(self.doc.body.self_ref)
         text = self.last_export.value
+        if isinstance(item, CodeItem) and not fenced and item.self_ref in refs:
+            # Docling's code chunkers parse the bare code.
+            text = item.text
         if is_inline_scope:
             text = text.rstrip("\n")
             if item is not None and _in_heading(item, self.doc):
@@ -183,7 +187,7 @@ class CarveDocSerializer(BaseDocSerializer):
             item.self_ref
             for item, _ in self.doc.iterate_items(with_groups=True)
             if item.content_layer.value not in included
-        }
+        } | self._written_by_owner(self._selected_nodes())
 
     def requires_page_break(self) -> bool:
         return False

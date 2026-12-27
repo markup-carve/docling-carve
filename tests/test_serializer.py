@@ -13,7 +13,12 @@ from docling_core.types.doc import (
     TableData,
 )
 
-from docling_carve import CarveDocSerializer, CarveSerializerProvider, export_docling
+from docling_carve import (
+    CarveDocSerializer,
+    CarveSerializerProvider,
+    DoclingExportError,
+    export_docling,
+)
 
 
 def inline(doc, *runs, **options):
@@ -95,6 +100,7 @@ def test_a_rich_cell_and_the_document_root_are_written_once():
     span.update(start_col_offset_idx=0, end_col_offset_idx=1)
     table.data.table_cells = [RichTableCell(text="Rich cell", ref=group.get_ref(), **span)]
     serializer, visited = CarveDocSerializer(doc), set()
+    assert group.self_ref in serializer.get_excluded_refs()
     assert serializer.serialize(item=group, visited=visited).text == ""
     assert serializer.serialize(item=group.children[0].resolve(doc), visited=visited).text == ""
     assert "Rich" in serializer.serialize(item=table, visited=visited).text
@@ -103,12 +109,24 @@ def test_a_rich_cell_and_the_document_root_are_written_once():
     assert [serializer.serialize(visited=visited).text for _ in range(2)] == ["note\n", ""]
 
 
+def test_a_failed_export_marks_nothing_visited():
+    doc = DoclingDocument(name="retry")
+    doc.add_picture()
+    serializer, visited = CarveDocSerializer(doc, strict=True), set()
+    for _ in range(2):
+        with pytest.raises(DoclingExportError):
+            serializer.serialize(visited=visited)
+    assert visited == set()
+
+
 def test_chunker_options_for_code_and_headings():
     doc = DoclingDocument(name="options")
     code = doc.add_code("x = 1")
     serializer = CarveDocSerializer(doc)
     assert serializer.serialize(item=code, format_code_blocks=False, visited=set()).text == "x = 1"
     assert serializer.serialize(item=code).text == "```\nx = 1\n```\n"
+    note = doc.add_code("y", content_layer=ContentLayer.NOTES)
+    assert serializer.serialize(item=note, format_code_blocks=False).text.strip() == ""
     group = inline(doc, ("a\n", False), ("b", True), parent=doc.add_heading("", level=1))
     assert serializer.serialize(item=group, is_inline_scope=True).text == "a *b*"
     assert (
