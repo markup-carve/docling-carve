@@ -281,7 +281,8 @@ def export_docling(
             trimmed = line.strip(" \t\n")
             # A backslash before the removed space is a TeX control space.
             slashes = len(trimmed) - len(trimmed.rstrip("\\"))
-            return trimmed + " " if slashes % 2 and line.rstrip("\n")[-1:] in " \t" else trimmed
+            following = line.lstrip(" \t\n")[len(trimmed) :][:1]
+            return trimmed + " " if slashes % 2 and following in (" ", "\t") else trimmed
 
         source = re.sub(r"\r\n?", "\n", item.text)
         if "\n" not in source:

@@ -157,7 +157,12 @@ def test_line_breaks_are_normalized_across_inline_runs(runs, expected, reported)
 
 
 @pytest.mark.parametrize(
-    "text, expected", [("x\\ \ny", "$$`x\\ \ny`\n"), ("x\ny\\ \n", "$$`x\ny\\ `\n")]
+    "text, expected",
+    [
+        ("x\\ \ny", "$$`x\\ \ny`\n"),
+        ("x\ny\\ \n", "$$`x\ny\\ `\n"),
+        ("x % note\\\n  ", "$$`x % note\\`\n"),
+    ],
 )
 def test_a_tex_control_space_survives_line_trimming(text, expected):
     doc = DoclingDocument(name="control space")
