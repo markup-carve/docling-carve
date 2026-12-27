@@ -21,6 +21,7 @@ from docling_core.types.doc import (
 from pydantic import Field
 
 from ._native import render_ast_json
+from .exporter import _MAX_LIST_START
 from .serializer import CarveDocSerializer, CarveSerializerProvider
 
 
@@ -48,9 +49,9 @@ def _render(blocks: list[dict[str, Any]], start: int, end: int) -> str:
         marker = blocks[0]["marker"]
         if marker["kind"] == "ordered":
             number = marker.get("start", 1) + start
-            # The AST leaves out a start of 1.
+            # The AST leaves out a start of 1, the exporter's fallback for a number out of range.
             marker = {key: value for key, value in marker.items() if key != "start"}
-            if number != 1:
+            if 1 < number <= _MAX_LIST_START:
                 marker["start"] = number
         items = blocks[0]["children"][start:end]
         blocks = [{**blocks[0], "marker": marker, "children": items}]
@@ -100,48 +101,67 @@ class CarveHybridChunker(HybridChunker):
         export = serializer.export_in_pass(root) if root is not None else None
         if export is None or export.value != doc_chunk.text:
             return [doc_chunk]
-        blocks = export.ast["children"]
+        paths = {entry["ref"]: entry["path"].split("/") for entry in export.provenance}
+        items = [(item, paths[item.self_ref]) for item in doc_chunk.meta.doc_items]
+        return self._windows(doc_chunk.meta, export.ast["children"], items)
+
+    def _windows(
+        self, meta: DocMeta, blocks: list[dict[str, Any]], items: list[tuple[DocItem, list[str]]]
+    ) -> list[DocChunk]:
+        """The longest runs of blocks, or of items when the only block is a list, that fit."""
         is_list = len(blocks) == 1 and blocks[0]["type"] == "list"
-        units: list[list[DocItem]] = [
-            [] for _ in range(len(blocks[0]["children"]) if is_list else len(blocks))
-        ]
+        count = len(blocks[0]["children"]) if is_list else len(blocks)
+        units: list[list[tuple[DocItem, list[str]]]] = [[] for _ in range(count)]
         # A path is /children/<block>/children/<list item>/...
         position = 4 if is_list else 2
-        paths = {entry["ref"]: entry["path"].split("/") for entry in export.provenance}
-        for item in doc_chunk.meta.doc_items:
-            units[int(paths[item.self_ref][position])].append(item)
+        for item, path in items:
+            units[int(path[position])].append((item, path))
 
         def window(start: int, end: int) -> DocChunk:
             return DocChunk(
                 text=_render(blocks, start, end),
                 meta=DocMeta(
-                    doc_items=[item for unit in units[start:end] for item in unit],
-                    headings=doc_chunk.meta.headings,
-                    origin=doc_chunk.meta.origin,
+                    doc_items=[item for unit in units[start:end] for item, _ in unit],
+                    headings=meta.headings,
+                    origin=meta.origin,
                 ),
             )
 
+        def fits(chunk: DocChunk) -> bool:
+            return self._count_chunk_tokens(chunk) <= self.max_tokens
+
         chunks = []
         start = 0
-        while start < len(units):
-            end = _last_fit(
-                start,
-                len(units),
-                lambda end: self._count_chunk_tokens(window(start, end)) <= self.max_tokens,
-            )
-            chunks.append(window(start, end))
+        while start < count:
+            end = _last_fit(start, count, lambda end: fits(window(start, end)))
+            chunk = window(start, end)
+            if not is_list and blocks[start]["type"] == "list" and not fits(chunk):
+                chunks.extend(self._windows(meta, blocks[start:end], units[start]))
+            else:
+                chunks.append(chunk)
             start = end
         return chunks
 
     def _merge_chunks_with_matching_metadata(self, chunks: list[DocChunk]) -> list[DocChunk]:
         if not isinstance(self.serializer_provider, CarveSerializerProvider):
             return super()._merge_chunks_with_matching_metadata(chunks)
+        merged: list[DocChunk] = []
+        run: list[DocChunk] = []
+        refs = [[item.self_ref for item in chunk.meta.doc_items] for chunk in chunks]
+        for index, chunk in enumerate(chunks):
+            if refs[index] in (refs[index - 1 : index] + refs[index + 1 : index + 2]):
+                # A part of a block that was split as plain text can end inside its markup.
+                merged += [*self._merge_run(run), chunk]
+                run = []
+            else:
+                run.append(chunk)
+        return merged + self._merge_run(run)
+
+    def _merge_run(self, chunks: list[DocChunk]) -> list[DocChunk]:
         spaced = chunks[:1]
         for previous, chunk in zip(chunks, chunks[1:]):
-            first, second = previous.meta.doc_items[0], chunk.meta.doc_items[0]
-            if (
-                first.label == second.label == DocItemLabel.LIST_ITEM
-                and first.parent != second.parent
+            if chunk.meta.doc_items[0].label == DocItemLabel.LIST_ITEM and any(
+                item.label == DocItemLabel.LIST_ITEM for item in previous.meta.doc_items
             ):
                 # One blank line would join two lists into one.
                 chunk = chunk.model_copy(update={"text": "\n\n" + chunk.text})

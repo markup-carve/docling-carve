@@ -135,3 +135,43 @@ def test_a_captioned_table_writes_its_caption_once(chunk):
     data = TableData(num_rows=1, num_cols=1, table_cells=[TableCell(text="42", **span)])
     doc.add_table(data=data, caption=caption)
     assert texts(chunk(doc, 100)) == ["| 42 |\n^ Totals\n"]
+
+
+def test_a_long_list_below_a_paragraph_splits_between_its_items(chunk):
+    doc = DoclingDocument(name="owned")
+    parent = doc.add_text(label=DocItemLabel.TEXT, text="intro")
+    group = doc.add_list_group(parent=parent)
+    for number in range(1, 5):
+        doc.add_list_item("one two", parent=group, enumerated=True, marker=f"{number}.")
+    chunks = chunk(doc, 7)
+    assert texts(chunks) == [
+        "intro\n",
+        ". one two\n. one two\n",
+        "{start=3}\n. one two\n. one two\n",
+    ]
+    assert refs(chunks) == [["#/texts/0"], ["#/texts/1", "#/texts/2"], ["#/texts/3", "#/texts/4"]]
+
+
+def test_a_list_number_past_the_limit_of_carve_does_not_stop_a_split(chunk):
+    doc = DoclingDocument(name="limit")
+    group = doc.add_list_group()
+    for number in (999999999, 1000000000):
+        doc.add_list_item("one two", parent=group, enumerated=True, marker=f"{number}.")
+    assert texts(chunk(doc, 4)) == ["{start=999999999}\n. one two\n", ". one two\n"]
+
+
+def test_a_part_of_a_split_paragraph_is_not_joined_to_the_next_block(chunk):
+    doc = DoclingDocument(name="part")
+    doc.add_text(label=DocItemLabel.TEXT, text="one two three four five")
+    doc.add_list_item("after", parent=doc.add_list_group())
+    chunks = texts(chunk(doc, 4))
+    assert " ".join(chunks[:-1]).split() == "one two three four five".split()
+    assert chunks[-1] == "- after\n"
+
+
+def test_a_list_below_a_paragraph_stays_apart_from_the_next_list(chunk):
+    doc = DoclingDocument(name="apart")
+    parent = doc.add_text(label=DocItemLabel.TEXT, text="intro")
+    doc.add_list_item("a", parent=doc.add_list_group(parent=parent))
+    doc.add_list_item("b", parent=doc.add_list_group())
+    assert texts(chunk(doc, 100)) == [export_docling(doc).value]
