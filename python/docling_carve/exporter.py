@@ -262,14 +262,24 @@ def export_docling(
                 return True
         return False
 
+    def inline_owner(node: Any) -> Optional[str]:
+        """The outermost inline group that directly holds a text run."""
+        owner = None
+        while node.parent is not None:
+            node = node.parent.resolve(document)
+            if not isinstance(node, InlineGroup):
+                break
+            owner = node.self_ref
+        return owner
+
     def cell_text(cell: Any, sources: List[Any], seen: set[str]) -> str:
         """Flatten a cell to text, adding each contributing item to sources."""
         if not isinstance(cell, RichTableCell):
             return cell.text
         root = cell.ref.resolve(document)
         parts: List[str] = []
-        inline_depth: Optional[int] = None
-        for node, depth in document.iterate_items(
+        previous_owner: Optional[str] = None
+        for node, _ in document.iterate_items(
             root=root,
             with_groups=True,
             traverse_pictures=False,
@@ -278,18 +288,16 @@ def export_docling(
             if node.self_ref in seen:
                 continue
             seen.add(node.self_ref)
-            if inline_depth is not None and depth <= inline_depth:
-                inline_depth = None
-            if isinstance(node, InlineGroup) and inline_depth is None:
-                inline_depth = depth
-                parts.append("")
-            elif isinstance(node, TextItem):
+            if isinstance(node, TextItem):
                 sources.append(node)
-                if inline_depth is None:
-                    parts.append(node.text)
-                else:
+                owner = inline_owner(node)
+                if owner is not None and owner == previous_owner:
                     parts[-1] += node.text
-            elif isinstance(node, FloatingItem):
+                else:
+                    parts.append(node.text)
+                previous_owner = owner
+            if isinstance(node, FloatingItem):
+                previous_owner = None
                 if isinstance(node, TableItem):
                     sources.append(node)
                 for caption in selected_captions(node):

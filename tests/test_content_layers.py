@@ -124,3 +124,37 @@ def test_formatting_boundaries_inside_a_rich_cell_add_no_space():
     doc.add_text(label=DocItemLabel.TEXT, text="calls", parent=group)
     rich(doc, outer, group, "international calls")
     assert export_docling(doc).value == "| international calls | total |\n"
+
+
+def test_block_children_of_an_inline_run_stay_separate_words():
+    doc = DoclingDocument(name="block child")
+    outer = table(doc, cell("total", 1))
+    inline = doc.add_inline_group(parent=outer)
+    title = doc.add_text(label=DocItemLabel.TEXT, text="title", parent=inline)
+    doc.add_text(label=DocItemLabel.TEXT, text="body", parent=title)
+    rich(doc, outer, inline, "title body")
+    assert export_docling(doc).value == "| title body | total |\n"
+
+
+def test_selected_runs_join_when_their_inline_group_is_on_another_layer():
+    doc = DoclingDocument(name="run layers")
+    outer = table(doc, cell("total", 1), content_layer=ContentLayer.NOTES)
+    inline = doc.add_inline_group(parent=outer)
+    for text in ("inter", "national"):
+        doc.add_text(
+            label=DocItemLabel.TEXT, text=text, parent=inline, content_layer=ContentLayer.NOTES
+        )
+    rich(doc, outer, inline, "international")
+    result = export_docling(doc, included_content_layers=["notes"])
+    assert result.value == "| international | total |\n"
+
+
+def test_a_code_caption_stays_in_a_rich_cell():
+    doc = DoclingDocument(name="code caption")
+    outer = table(doc, cell("total", 1))
+    caption = doc.add_text(label=DocItemLabel.CAPTION, text="Listing", parent=outer)
+    code = doc.add_code("run()", caption=caption, parent=outer)
+    rich(doc, outer, code, "")
+    result = export_docling(doc)
+    assert result.value == "| run() Listing | total |\n"
+    assert caption.self_ref in {entry["ref"] for entry in result.provenance}
