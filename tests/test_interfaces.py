@@ -17,10 +17,11 @@ def example():
     return doc
 
 
-def cli(*args, stdin=None):
+def cli(*args, stdin=None, cwd=None):
     return subprocess.run(
         [sys.executable, "-m", "docling_carve", *map(str, args)],
         input=stdin,
+        cwd=cwd,
         capture_output=True,
         text=True,
         timeout=30,
@@ -265,3 +266,97 @@ def test_mcp_configured_root_refuses_escape_symlinks_and_missing_files(tmp_path)
                 ).output_schema
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("absolute", [False, True])
+def test_plain_image_paths_resolve_inside_the_asset_root(tmp_path, absolute):
+    root = tmp_path / "root"
+    (root / "images").mkdir(parents=True)
+    for target in (root / "images/dia gram#1.png", tmp_path / "outside.png"):
+        Image.new("RGB", (2, 2)).save(target)
+    doc = DoclingDocument(name="paths")
+    doc.add_picture(image=ImageRef.from_pil(Image.new("RGB", (2, 2)), dpi=72))
+    payload = doc.export_to_dict()
+
+    def load(uri, asset_root=root):
+        payload["pictures"][0]["image"]["uri"] = uri
+        return export_json(payload, asset_root=asset_root)
+
+    base = f"{root}/" if absolute else ""
+    assert load(base + "images/dia gram#1.png").assets
+    with pytest.raises(ValueError, match="asset_root"):
+        load(base + "images/dia gram#1.png", asset_root=None)
+    with pytest.raises(ValueError, match="escapes"):
+        load(base + "../outside.png")
+    with pytest.raises(ValueError, match="remote"):
+        load("//example.com/image.png")
+
+
+def picture_payload():
+    doc = example()
+    doc.add_picture(image=ImageRef.from_pil(Image.new("RGB", (2, 2)), dpi=72))
+    return json.dumps(doc.export_to_dict())
+
+
+def test_stdout_image_references_match_the_assets_directory(tmp_path):
+    result = cli("convert", "-", "--assets-dir", "out/img", stdin=picture_payload(), cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    (asset,) = (tmp_path / "out/img").iterdir()
+    assert f"](out/img/{asset.name})" in result.stdout
+    result = cli("convert", "-", "--assets-dir", "..", stdin=picture_payload(), cwd=tmp_path)
+    assert result.returncode == 1 and "working directory" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "extra", [["--report", "r.json"], ["--assets-dir", "img"], ["--format", "html"]]
+)
+def test_bundle_refuses_options_it_would_ignore(tmp_path, extra):
+    result = cli("convert", "-", "--bundle", "out", *extra, stdin=picture_payload(), cwd=tmp_path)
+    assert result.returncode == 1 and "--bundle cannot be combined" in result.stderr
+    assert not list(tmp_path.iterdir())
+
+
+def test_bundle_destinations_must_not_contain_one_another(tmp_path):
+    inputs = tmp_path / "in"
+    (inputs / "a").mkdir(parents=True)
+    for name in ("a.json", "a/b.json"):
+        (inputs / name).write_text("{}")
+    result = cli("batch", inputs, "--output-dir", tmp_path / "out")
+    assert result.returncode == 1 and "must not contain one another" in result.stderr
+
+
+def test_bundle_destination_check_does_not_compare_every_pair(tmp_path, monkeypatch, capsys):
+    from pathlib import Path
+
+    from docling_carve.cli import main
+
+    calls = []
+    compare = Path.is_relative_to
+    monkeypatch.setattr(
+        Path, "is_relative_to", lambda self, *other: calls.append(1) or compare(self, *other)
+    )
+    inputs = [str(tmp_path / f"missing{index}.json") for index in range(50)]
+    assert main(["convert", *inputs, "--bundle", str(tmp_path / "out")]) == 1
+    assert "missing0.json" in capsys.readouterr().err
+    assert len(calls) < 50
+
+
+def test_total_asset_limit_counts_each_distinct_image_once():
+    doc = DoclingDocument(name="limits")
+    for color in ("red", "red", "blue"):
+        doc.add_picture(image=ImageRef.from_pil(Image.new("RGB", (2, 2), color), dpi=72))
+    total = sum(map(len, export_docling(doc).assets.values()))
+    assert len(export_docling(doc, max_total_asset_bytes=total).assets) == 2
+    with pytest.raises(ValueError, match="max_total_asset_bytes"):
+        export_docling(doc, max_total_asset_bytes=total - 1)
+
+
+def test_long_whitespace_runs_are_scanned_once():
+    from time import perf_counter
+
+    doc = DoclingDocument(name="spaces")
+    doc.add_text(label=DocItemLabel.TEXT, text="a" + " " * 200_000 + "b \t\n\t c")
+    start = perf_counter()
+    result = export_docling(doc)
+    assert perf_counter() - start < 10
+    assert result.value == "a" + " " * 200_000 + "b\nc\n"

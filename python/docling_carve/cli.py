@@ -197,8 +197,12 @@ def main(argv: list[str] | None = None) -> int:
             inputs = args.inputs
             if len(inputs) > 1 and args.bundle is None:
                 raise ValueError("Multiple inputs require --bundle")
-            if len(inputs) > 1 and (args.report is not None or args.assets_dir is not None):
-                raise ValueError("Batch bundles carry their own reports and assets")
+            if args.bundle is not None and (
+                args.report is not None or args.assets_dir is not None or args.format != "carve"
+            ):
+                raise ValueError(
+                    "--bundle cannot be combined with --report, --assets-dir, or --format"
+                )
             if args.inputs.count("-") > 1:
                 raise ValueError("Stdin can only be consumed once")
             bundles = [
@@ -216,9 +220,10 @@ def main(argv: list[str] | None = None) -> int:
                 if inputs[0] != "-" and args.output.resolve() == Path(inputs[0]).resolve():
                     raise ValueError("Output must not replace its input")
         resolved_bundles = [path.resolve() for path in bundles if path is not None]
-        if len(set(resolved_bundles)) != len(resolved_bundles):
+        destinations = set(resolved_bundles)
+        if len(destinations) != len(resolved_bundles):
             raise ValueError("Input names collide at the bundle destination")
-        if any(a != b and a.is_relative_to(b) for a in resolved_bundles for b in resolved_bundles):
+        if any(parent in destinations for path in destinations for parent in path.parents):
             raise ValueError("Bundle destinations must not contain one another")
         for bundle in bundles:
             if bundle is not None and (bundle.is_symlink() or bundle.exists() and not args.force):
@@ -227,20 +232,17 @@ def main(argv: list[str] | None = None) -> int:
         for source, bundle in zip(inputs, bundles):
             try:
                 asset_prefix = "assets"
-                if (
-                    args.command == "convert"
-                    and args.assets_dir is not None
-                    and args.output is not None
-                ):
+                if args.command == "convert" and args.assets_dir is not None:
+                    base = args.output.parent if args.output is not None else Path()
                     try:
                         asset_prefix = (
-                            args.assets_dir.resolve()
-                            .relative_to(args.output.parent.resolve())
-                            .as_posix()
+                            args.assets_dir.resolve().relative_to(base.resolve()).as_posix()
                         )
                     except ValueError as error:
                         raise ValueError(
                             "Asset directory must be within the output document directory"
+                            if args.output is not None
+                            else "Asset directory must be within the working directory when writing to stdout"
                         ) from error
                 result = _result(source, args, asset_prefix=asset_prefix)
                 if bundle is not None:

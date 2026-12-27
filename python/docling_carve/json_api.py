@@ -87,10 +87,15 @@ def load_document(
                     if len(raw) > max_asset_bytes:
                         raise ValueError("Embedded image exceeds max_asset_bytes")
                     _check_image(raw, max_image_pixels)
-                elif parsed.scheme == "file" and root is not None:
+                elif root is not None and (
+                    parsed.scheme == "file"
+                    or not parsed.scheme
+                    and not uri.startswith(("//", "\\\\"))
+                ):
                     if parsed.netloc not in ("", "localhost"):
                         raise ValueError("Network file image references are not allowed")
-                    path = Path(url2pathname(parsed.path)).resolve(strict=True)
+                    local = url2pathname(parsed.path) if parsed.scheme else uri
+                    path = (root / local).resolve(strict=True)
                     if not path.is_relative_to(root) or not path.is_file():
                         raise ValueError("Image path escapes asset_root")
                     if path.stat().st_size > max_asset_bytes:

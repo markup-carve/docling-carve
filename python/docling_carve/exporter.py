@@ -159,6 +159,7 @@ def export_docling(
     diagnostics: List[Dict[str, Any]] = []
     provenance: List[Dict[str, Any]] = []
     assets: Dict[str, bytes] = {}
+    total_asset_bytes = 0
     blocks: List[Dict[str, Any]] = []
     layers = (
         {ContentLayer.BODY}
@@ -216,7 +217,10 @@ def export_docling(
         value = item.text if text is None else text
         # Carve cannot spell whitespace that touches a soft break; the writer would emit
         # it and fmt would drop it.
-        value = re.sub(r"[ \t]*\n[ \t]*", "\n", re.sub(r"\r\n?", "\n", value))
+        lines = re.sub(r"\r\n?", "\n", value).split("\n")
+        lines[1:] = [line.lstrip(" \t") for line in lines[1:]]
+        lines[:-1] = [line.rstrip(" \t") for line in lines[:-1]]
+        value = "\n".join(lines)
         normalized = re.sub(r"\n{2,}", " ", value)
         if normalized != value:
             diagnostic(
@@ -867,8 +871,10 @@ def export_docling(
                 if len(payload) > max_asset_bytes:
                     raise ValueError("Figure exceeds max_asset_bytes")
                 name = "figure-%s.png" % sha256(payload).hexdigest()
-                assets[name] = payload
-                if sum(len(value) for value in assets.values()) > max_total_asset_bytes:
+                if name not in assets:
+                    assets[name] = payload
+                    total_asset_bytes += len(payload)
+                if total_asset_bytes > max_total_asset_bytes:
                     raise ValueError("Images exceed max_total_asset_bytes")
                 caption_children = caption_nodes(item)
                 alt = " ".join(
