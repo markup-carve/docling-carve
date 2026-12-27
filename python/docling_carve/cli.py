@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 from typing import Any
@@ -216,9 +217,10 @@ def main(argv: list[str] | None = None) -> int:
                 if inputs[0] != "-" and args.output.resolve() == Path(inputs[0]).resolve():
                     raise ValueError("Output must not replace its input")
         resolved_bundles = [path.resolve() for path in bundles if path is not None]
-        if len(set(resolved_bundles)) != len(resolved_bundles):
+        destinations = set(resolved_bundles)
+        if len(destinations) != len(resolved_bundles):
             raise ValueError("Input names collide at the bundle destination")
-        if any(a != b and a.is_relative_to(b) for a in resolved_bundles for b in resolved_bundles):
+        if any(parent in destinations for path in destinations for parent in path.parents):
             raise ValueError("Bundle destinations must not contain one another")
         for bundle in bundles:
             if bundle is not None and (bundle.is_symlink() or bundle.exists() and not args.force):
@@ -242,6 +244,12 @@ def main(argv: list[str] | None = None) -> int:
                         raise ValueError(
                             "Asset directory must be within the output document directory"
                         ) from error
+                elif args.command == "convert" and args.assets_dir is not None and bundle is None:
+                    target = args.assets_dir.resolve()
+                    if target.is_relative_to(Path().resolve()):
+                        relative = target.relative_to(Path().resolve()).as_posix()
+                        if re.fullmatch(r"[A-Za-z0-9._/-]+", relative):
+                            asset_prefix = relative
                 result = _result(source, args, asset_prefix=asset_prefix)
                 if bundle is not None:
                     result.write_bundle(
