@@ -47,7 +47,11 @@ def _render(blocks: list[dict[str, Any]], start: int, end: int) -> str:
     if len(blocks) == 1 and blocks[0]["type"] == "list":
         marker = blocks[0]["marker"]
         if marker["kind"] == "ordered":
-            marker = {**marker, "start": marker.get("start", 1) + start}
+            number = marker.get("start", 1) + start
+            # The AST leaves out a start of 1.
+            marker = {key: value for key, value in marker.items() if key != "start"}
+            if number != 1:
+                marker["start"] = number
         items = blocks[0]["children"][start:end]
         blocks = [{**blocks[0], "marker": marker, "children": items}]
     else:

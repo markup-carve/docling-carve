@@ -91,6 +91,14 @@ def test_a_long_list_splits_between_its_top_level_items(chunk):
     ]
 
 
+def test_a_long_list_that_starts_at_one_splits(chunk):
+    doc = DoclingDocument(name="list")
+    group = doc.add_list_group()
+    for number in range(1, 4):
+        doc.add_list_item("one two", parent=group, enumerated=True, marker=f"{number}.")
+    assert texts(chunk(doc, 6)) == [". one two\n. one two\n", "{start=3}\n. one two\n"]
+
+
 def test_an_oversized_item_with_children_splits_between_its_blocks(chunk):
     doc = DoclingDocument(name="blocks")
     parent = doc.add_text(label=DocItemLabel.TEXT, text="one two")

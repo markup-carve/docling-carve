@@ -48,7 +48,7 @@ jobs:
       - run: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
       - run: maturin build --release --locked --out dist
       - run: python -m pip install $(echo dist/*.whl)'[extract,http]'
-      - run: pytest -q tests/test_extraction.py
+      - run: pytest -q tests/test_extraction.py tests/test_chunking.py tests/test_serializer.py
   container:
     name: Container HTTP
     runs-on: ubuntu-latest
