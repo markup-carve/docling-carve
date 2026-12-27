@@ -9,12 +9,16 @@ from docling_core.transforms.serializer.base import (
     Span,
 )
 from docling_core.types.doc import (
+    CodeItem,
     ContentLayer,
     DocItem,
     DoclingDocument,
     FloatingItem,
     NodeItem,
-    TextItem,
+    RichTableCell,
+    SectionHeaderItem,
+    TableItem,
+    TitleItem,
 )
 from ._native import render_ast_json
 from .exporter import export_docling
@@ -22,8 +26,9 @@ from .result import DoclingExport
 import json
 
 
-def _caption_refs(nodes: list[NodeItem]) -> set[str]:
-    return {ref.cref for node in nodes if isinstance(node, FloatingItem) for ref in node.captions}
+def _in_heading(item: NodeItem, doc: DoclingDocument) -> bool:
+    parent = item.parent.resolve(doc) if item.parent else None
+    return isinstance(parent, (SectionHeaderItem, TitleItem))
 
 
 class CarveDocSerializer(BaseDocSerializer):
@@ -31,6 +36,22 @@ class CarveDocSerializer(BaseDocSerializer):
         self.doc = doc
         self.options = options
         self.last_export: DoclingExport | None = None
+        self._pass: tuple[set[str], set[str]] | None = None
+
+    def _written_by_owner(self, nodes: list[NodeItem]) -> set[str]:
+        """References that a caption's owner or a table writes at its own position."""
+        refs = {
+            ref.cref for node in nodes if isinstance(node, FloatingItem) for ref in node.captions
+        }
+        for node in nodes:
+            if isinstance(node, TableItem):
+                for cell in node.data.table_cells:
+                    if isinstance(cell, RichTableCell):
+                        refs.update(
+                            child.self_ref
+                            for child in self._selected_nodes(cell.ref.resolve(self.doc))
+                        )
+        return refs
 
     def _selected_nodes(self, root: NodeItem | None = None) -> list[NodeItem]:
         layers = self.options.get("included_content_layers")
@@ -55,27 +76,39 @@ class CarveDocSerializer(BaseDocSerializer):
         **kwargs: Any,
     ) -> SerializationResult:
         """Serialize a subtree, adding the references it consumed to visited."""
+        fenced = kwargs.pop("format_code_blocks", True)
         if kwargs:
             raise TypeError("Pass exporter options when constructing CarveDocSerializer")
         if visited is not None:
             if item is None or item.self_ref == self.doc.body.self_ref:
                 if self.doc.body.self_ref in visited:
                     return SerializationResult()
-            elif isinstance(item, TextItem) and item.self_ref in _caption_refs(
-                self._selected_nodes()
-            ):
-                # The floating item that owns the caption writes it.
+                visited.add(self.doc.body.self_ref)
+            else:
+                # A chunker passes the same set for every item of a document.
+                if self._pass is None or self._pass[0] is not visited:
+                    self._pass = (visited, self._written_by_owner(self._selected_nodes()))
+                if item.self_ref in self._pass[1]:
+                    visited.add(item.self_ref)
+                    return SerializationResult()
+        if isinstance(item, CodeItem) and not fenced:
+            # Docling's code chunkers parse the bare code.
+            if visited is not None:
                 visited.add(item.self_ref)
-                return SerializationResult()
+            return SerializationResult(text=item.text, spans=[Span(item=item)])
         self.last_export = export_docling(self.doc, root=item, **self.options)
         refs = {entry["ref"] for entry in self.last_export.provenance}
         nodes = self._selected_nodes(item)
         if visited is not None:
             visited.update(node.self_ref for node in nodes)
-            visited.update(_caption_refs(nodes))
+            visited.update(self._written_by_owner(nodes))
         text = self.last_export.value
+        if is_inline_scope:
+            text = text.rstrip("\n")
+            if item is not None and _in_heading(item, self.doc):
+                text = text.replace("\n", " ")
         return SerializationResult(
-            text=text.rstrip("\n") if is_inline_scope else text,
+            text=text,
             spans=[
                 Span(item=node)
                 for node in nodes

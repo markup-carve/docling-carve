@@ -8,6 +8,7 @@ from docling_core.types.doc import (
     DoclingDocument,
     Formatting,
     ProvenanceItem,
+    RichTableCell,
     TableCell,
     TableData,
 )
@@ -84,6 +85,35 @@ def test_the_hierarchical_chunker_accepts_the_provider():
         "| 42 |\n^ Totals\n",
     ]
     assert all(chunk.meta.headings == ["*Rich* title"] for chunk in chunks)
+
+
+def test_a_rich_cell_and_the_document_root_are_written_once():
+    doc = DoclingDocument(name="once")
+    table = doc.add_table(data=TableData(num_rows=1, num_cols=1))
+    group = inline(doc, ("Rich ", False), ("cell", True), parent=table)
+    span = dict(start_row_offset_idx=0, end_row_offset_idx=1)
+    span.update(start_col_offset_idx=0, end_col_offset_idx=1)
+    table.data.table_cells = [RichTableCell(text="Rich cell", ref=group.get_ref(), **span)]
+    serializer, visited = CarveDocSerializer(doc), set()
+    assert serializer.serialize(item=group, visited=visited).text == ""
+    assert serializer.serialize(item=group.children[0].resolve(doc), visited=visited).text == ""
+    assert "Rich" in serializer.serialize(item=table, visited=visited).text
+    doc.add_text(label=DocItemLabel.TEXT, text="note", content_layer=ContentLayer.NOTES)
+    serializer, visited = CarveDocSerializer(doc, included_content_layers=["notes"]), set()
+    assert [serializer.serialize(visited=visited).text for _ in range(2)] == ["note\n", ""]
+
+
+def test_chunker_options_for_code_and_headings():
+    doc = DoclingDocument(name="options")
+    code = doc.add_code("x = 1")
+    serializer = CarveDocSerializer(doc)
+    assert serializer.serialize(item=code, format_code_blocks=False, visited=set()).text == "x = 1"
+    assert serializer.serialize(item=code).text == "```\nx = 1\n```\n"
+    group = inline(doc, ("a\n", False), ("b", True), parent=doc.add_heading("", level=1))
+    assert serializer.serialize(item=group, is_inline_scope=True).text == "a *b*"
+    assert (
+        serializer.serialize(item=inline(doc, ("a\nb", False)), is_inline_scope=True).text == "a\nb"
+    )
 
 
 def test_spans_cover_inline_runs_and_selected_layers():
