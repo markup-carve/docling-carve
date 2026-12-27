@@ -10,6 +10,7 @@ from docling_core.transforms.chunker import DocChunk, DocMeta
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
 from docling_core.transforms.serializer.base import BaseDocSerializer, BaseSerializerProvider
 from docling_core.types.doc import (
+    ContentLayer,
     DocItem,
     DocItemLabel,
     InlineGroup,
@@ -28,13 +29,17 @@ from .serializer import CarveDocSerializer, CarveSerializerProvider
 def _chunk_root(chunk: DocChunk, serializer: CarveDocSerializer) -> NodeItem | None:
     """The outermost node around a chunk's items that Docling serializes as a unit."""
     root = None
+    layers = serializer.options.get("included_content_layers") or [ContentLayer.BODY]
+    included = {ContentLayer(layer) for layer in layers}
     node: NodeItem = chunk.meta.doc_items[0]
     # Parent references are not validated, so a cycle must end the walk.
     seen: set[str] = set()
     while node.self_ref not in seen:
         seen.add(node.self_ref)
-        if isinstance(node, (ListGroup, InlineGroup, DocItem)) and not isinstance(
-            node, (SectionHeaderItem, TitleItem)
+        if (
+            isinstance(node, (ListGroup, InlineGroup, DocItem))
+            and not isinstance(node, (SectionHeaderItem, TitleItem))
+            and node.content_layer in included
         ):
             root = node
         if node.parent is None:
@@ -51,7 +56,7 @@ def _render(blocks: list[dict[str, Any]], start: int, end: int) -> str:
             number = marker.get("start", 1) + start
             # The AST leaves out a start of 1, the exporter's fallback for a number out of range.
             marker = {key: value for key, value in marker.items() if key != "start"}
-            if 1 < number <= _MAX_LIST_START:
+            if number != 1 and number <= _MAX_LIST_START:
                 marker["start"] = number
         items = blocks[0]["children"][start:end]
         blocks = [{**blocks[0], "marker": marker, "children": items}]

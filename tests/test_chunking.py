@@ -2,6 +2,7 @@
 
 import pytest
 from docling_core.types.doc import (
+    ContentLayer,
     DocItemLabel,
     DoclingDocument,
     Formatting,
@@ -175,3 +176,28 @@ def test_a_list_below_a_paragraph_stays_apart_from_the_next_list(chunk):
     doc.add_list_item("a", parent=doc.add_list_group(parent=parent))
     doc.add_list_item("b", parent=doc.add_list_group())
     assert texts(chunk(doc, 100)) == [export_docling(doc).value]
+
+
+def test_a_long_list_that_starts_at_zero_keeps_its_start(chunk):
+    doc = DoclingDocument(name="zero")
+    group = doc.add_list_group()
+    for number in range(3):
+        doc.add_list_item("one two", parent=group, enumerated=True, marker=f"{number}.")
+    assert texts(chunk(doc, 4, merge_peers=False)) == [
+        "{start=0}\n. one two\n",
+        ". one two\n",
+        "{start=2}\n. one two\n",
+    ]
+
+
+def test_a_list_below_an_excluded_item_splits_between_its_items(chunk):
+    doc = DoclingDocument(name="layers")
+    header = ContentLayer.FURNITURE
+    owner = doc.add_text(label=DocItemLabel.PAGE_HEADER, text="header", content_layer=header)
+    for name in "ab":
+        group = doc.add_list_group(parent=owner)
+        for number in range(2):
+            doc.add_list_item(f"{name}{number} two three", parent=group)
+    chunks = chunk(doc, 5)
+    assert texts(chunks) == [f"- {name}{n} two three\n" for name in "ab" for n in range(2)]
+    assert refs(chunks) == [[f"#/texts/{number}"] for number in range(1, 5)]
