@@ -308,7 +308,7 @@ def test_stdout_image_references_match_the_assets_directory(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "extra", [["--report", "r.json"], ["--assets-dir", "img"], ["--format", "html"]]
+    "extra", [["--report", "r.json"], ["--assets-dir", "img"], ["--format", "carve"]]
 )
 def test_bundle_refuses_options_it_would_ignore(tmp_path, extra):
     result = cli("convert", "-", "--bundle", "out", *extra, stdin=picture_payload(), cwd=tmp_path)

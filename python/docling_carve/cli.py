@@ -75,7 +75,7 @@ def parser() -> argparse.ArgumentParser:
         "--bundle", type=Path, help="write source, report, AST, preview, original JSON, and assets"
     )
     convert.add_argument(
-        "--format", choices=["carve", "report-json", "ast-json", "html"], default="carve"
+        "--format", choices=["carve", "report-json", "ast-json", "html"], help="default: carve"
     )
     convert.add_argument(
         "--report", type=Path, help="write a JSON report alongside a single output"
@@ -198,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
             if len(inputs) > 1 and args.bundle is None:
                 raise ValueError("Multiple inputs require --bundle")
             if args.bundle is not None and (
-                args.report is not None or args.assets_dir is not None or args.format != "carve"
+                args.report is not None or args.assets_dir is not None or args.format is not None
             ):
                 raise ValueError(
                     "--bundle cannot be combined with --report, --assets-dir, or --format"
@@ -262,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
                         "ast-json": lambda: (
                             json.dumps(result.ast, ensure_ascii=False, indent=2) + "\n"
                         ),
-                    }[args.format]()
+                    }[args.format or "carve"]()
                     if args.output:
                         _write(args.output, value, args.force)
                     else:
