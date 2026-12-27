@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -87,14 +88,15 @@ def load_document(
                     if len(raw) > max_asset_bytes:
                         raise ValueError("Embedded image exceeds max_asset_bytes")
                     _check_image(raw, max_image_pixels)
+                # On Windows a one-letter scheme is the drive of a plain path.
                 elif root is not None and (
                     parsed.scheme == "file"
-                    or not parsed.scheme
+                    or (not parsed.scheme or os.name == "nt" and len(parsed.scheme) == 1)
                     and not uri.startswith(("//", "\\\\"))
                 ):
                     if parsed.netloc not in ("", "localhost"):
                         raise ValueError("Network file image references are not allowed")
-                    local = url2pathname(parsed.path) if parsed.scheme else uri
+                    local = url2pathname(parsed.path) if parsed.scheme == "file" else uri
                     path = (root / local).resolve(strict=True)
                     if not path.is_relative_to(root) or not path.is_file():
                         raise ValueError("Image path escapes asset_root")
