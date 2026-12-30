@@ -201,3 +201,39 @@ def test_a_list_below_an_excluded_item_splits_between_its_items(chunk):
     chunks = chunk(doc, 5)
     assert texts(chunks) == [f"- {name}{n} two three\n" for name in "ab" for n in range(2)]
     assert refs(chunks) == [[f"#/texts/{number}"] for number in range(1, 5)]
+
+
+def layered():
+    doc = DoclingDocument(name="layered")
+    layers = {"head": ContentLayer.FURNITURE, "note": ContentLayer.NOTES, "body": ContentLayer.BODY}
+    for text, layer in layers.items():
+        doc.add_text(label=DocItemLabel.TEXT, text=text, content_layer=layer)
+        group = doc.add_list_group(content_layer=layer)
+        doc.add_list_item(f"{text} item", parent=group, content_layer=layer)
+    return doc
+
+
+@pytest.mark.parametrize(
+    "layers", [None, ["body"], ["furniture"], ["body", "furniture"], ["notes", "body"]]
+)
+def test_chunks_cover_the_selected_content_layers(chunk, layers):
+    from docling_carve import CarveSerializerProvider
+
+    doc = layered()
+    before = doc.export_to_dict()
+    provider = CarveSerializerProvider(included_content_layers=layers)
+    exported = export_docling(doc, included_content_layers=layers)
+    whole = chunk(doc, 100, serializer_provider=provider)
+    assert "".join(texts(whole)) == exported.value
+    pieces = chunk(doc, 3, serializer_provider=provider, merge_peers=False)
+    assert "\n".join(texts(pieces)) == exported.value
+    consumed = {ref for piece in refs(pieces) for ref in piece}
+    assert consumed == {entry["ref"] for entry in exported.provenance if "texts" in entry["ref"]}
+    assert doc.export_to_dict() == before
+
+
+def test_no_selected_content_layer_gives_no_chunks(chunk):
+    from docling_carve import CarveSerializerProvider
+
+    provider = CarveSerializerProvider(included_content_layers=[])
+    assert chunk(layered(), 100, serializer_provider=provider) == []

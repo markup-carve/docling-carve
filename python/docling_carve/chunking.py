@@ -2,28 +2,62 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 import json
 from typing import Any
 
-from docling_core.transforms.chunker import DocChunk, DocMeta
+from docling_core.transforms.chunker import BaseChunk, DocChunk, DocMeta
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
 from docling_core.transforms.serializer.base import BaseDocSerializer, BaseSerializerProvider
 from docling_core.types.doc import (
     ContentLayer,
     DocItem,
     DocItemLabel,
+    DoclingDocument,
     InlineGroup,
     ListGroup,
     NodeItem,
     SectionHeaderItem,
     TitleItem,
 )
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 
 from ._native import render_ast_json
 from .exporter import _MAX_LIST_START
 from .serializer import CarveDocSerializer, CarveSerializerProvider
+
+
+class _LayeredDocument(DoclingDocument):
+    """A view of a document whose walk covers the selected content layers by default."""
+
+    _layers: set[ContentLayer] = PrivateAttr(default_factory=set)
+
+    @classmethod
+    def of(cls, document: DoclingDocument, layers: Iterable[str]) -> _LayeredDocument:
+        view = cls.model_construct()
+        view.__dict__.update(vars(document))
+        view._layers = {ContentLayer(layer) for layer in layers}
+        return view
+
+    def iterate_items(
+        self,
+        root: NodeItem | None = None,
+        with_groups: bool = False,
+        traverse_pictures: bool = False,
+        page_no: int | None = None,
+        included_content_layers: set[ContentLayer] | None = None,
+        **kwargs: Any,
+    ) -> Iterable[tuple[NodeItem, int]]:
+        if included_content_layers is None:
+            included_content_layers = self._layers
+        return super().iterate_items(
+            root=root,
+            with_groups=with_groups,
+            traverse_pictures=traverse_pictures,
+            page_no=page_no,
+            included_content_layers=included_content_layers,
+            **kwargs,
+        )
 
 
 def _chunk_root(chunk: DocChunk, serializer: CarveDocSerializer) -> NodeItem | None:
@@ -85,6 +119,15 @@ class CarveHybridChunker(HybridChunker):
     """Docling's HybridChunker with inline groups and list items kept whole."""
 
     serializer_provider: BaseSerializerProvider = Field(default_factory=CarveSerializerProvider)
+
+    def chunk(self, dl_doc: DoclingDocument, **kwargs: Any) -> Iterator[BaseChunk]:
+        serializer = self.serializer_provider.get_serializer(doc=dl_doc)
+        if isinstance(serializer, CarveDocSerializer):
+            layers = serializer.options.get("included_content_layers")
+            if layers is not None:
+                # Docling walks the body layer unless the serializer is one of its own.
+                dl_doc = _LayeredDocument.of(dl_doc, layers)
+        return super().chunk(dl_doc, **kwargs)
 
     def _split_by_doc_items(
         self, doc_chunk: DocChunk, doc_serializer: BaseDocSerializer
