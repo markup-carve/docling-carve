@@ -57,7 +57,7 @@ for chunk in chunker.chunk(document):
 
 A chunk above the token limit splits between the top-level items of a list, which keep their numbers, or between its blocks. A single item, paragraph, table, or code block that is still too long is split as plain text, which can cut through markup.
 
-Docling's chunkers visit only the body layer for serializers of other packages, so `included_content_layers` does not add chunks from other layers.
+`CarveHybridChunker` writes chunks for every layer in the provider's `included_content_layers`. Docling's own chunkers visit only the body layer for serializers of other packages, so with them the option does not add chunks from other layers.
 
 ## Extraction
 
