@@ -27,6 +27,7 @@ Documents that used to stop with a writer error now convert, more list numbering
 - `CarveHybridChunker` in `docling_carve.chunking` splits a document into chunks below a token limit. It keeps formatted text in one paragraph, writes nested lists once, and covers every selected content layer. It needs `docling-core[chunking]` ([#54](https://github.com/markup-carve/docling-carve/pull/54), [#55](https://github.com/markup-carve/docling-carve/pull/55)).
 - `CarveSerializerProvider` works with Docling's `HierarchicalChunker`, in time that grows linearly with the document ([#48](https://github.com/markup-carve/docling-carve/pull/48), [#54](https://github.com/markup-carve/docling-carve/pull/54)).
 - Serialization spans and the report's provenance name the text runs of inline groups, with the role `inline-text` ([#48](https://github.com/markup-carve/docling-carve/pull/48)).
+- Docling exports are built on [Carve 0.2.4](https://github.com/markup-carve/carve-rs/releases/tag/0.2.4). Literal text such as `<br>` now gets a backslash; re-check pinned output ([#56](https://github.com/markup-carve/docling-carve/pull/56)).
 
 **Full Changelog**: https://github.com/markup-carve/docling-carve/compare/0.2.2...0.2.3
 

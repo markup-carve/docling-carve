@@ -11,4 +11,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 pyo3 = { version = "0.29", features = ["abi3-py310", "extension-module"] }
-carve = { package = "carve-lang", version = "=0.2.3", default-features = false }
+carve = { package = "carve-lang", version = "=0.2.4", default-features = false }
