@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-30
+
+Documents that used to stop with a writer error now convert, more list numbering survives, and long documents can be split into token-limited chunks of Carve source.
+
+### Breaking
+
+- `strict=True` and `--strict` refuse documents whose list markers the export has to change, such as `1.1.` or a gap in an alphabetic list. Without strict mode the output is the same, and the report lists the change as `list-numbering-normalized` ([#51](https://github.com/markup-carve/docling-carve/pull/51)).
+- `--bundle` no longer accepts `--report`, `--assets-dir` or `--format`, which it ignored before. Remove them from the call ([#52](https://github.com/markup-carve/docling-carve/pull/52)).
+- When the document goes to stdout, `--assets-dir` must be inside the working directory ([#52](https://github.com/markup-carve/docling-carve/pull/52)).
+
+### Fixes
+
+- Whitespace at the edges of headings, captions and cells, multiline formulas, line breaks across inline runs, empty list items and list starts above 999999999 no longer abort the conversion. Changes to the content are reported ([#47](https://github.com/markup-carve/docling-carve/pull/47)).
+- Lists with roman, alphabetic or parenthesized numbers keep their style and start. They became decimal lists starting at 1 before ([#49](https://github.com/markup-carve/docling-carve/pull/49)).
+- `included_content_layers` and `--layer` also apply to captions and rich table cells. A rich cell keeps the text of nested tables and captions ([#46](https://github.com/markup-carve/docling-carve/pull/46)).
+- Blank table rows and empty merged cells become empty cells instead of being dropped or filled with `[empty]`, so strict mode accepts these tables ([#46](https://github.com/markup-carve/docling-carve/pull/46)).
+- Documents written to stdout reference the directory given with `--assets-dir`, and plain local image paths load from the asset root ([#50](https://github.com/markup-carve/docling-carve/pull/50)).
+- A heading whose text is in an inline group stays a heading ([#48](https://github.com/markup-carve/docling-carve/pull/48)).
+- Checks for bundle destinations, total asset size and long whitespace runs take linear time ([#50](https://github.com/markup-carve/docling-carve/pull/50)).
+
+### Improvements
+
+- `CarveHybridChunker` in `docling_carve.chunking` splits a document into chunks below a token limit. It keeps formatted text in one paragraph, writes nested lists once, and covers every selected content layer. It needs `docling-core[chunking]` ([#54](https://github.com/markup-carve/docling-carve/pull/54), [#55](https://github.com/markup-carve/docling-carve/pull/55)).
+- `CarveSerializerProvider` works with Docling's `HierarchicalChunker`, in time that grows linearly with the document ([#48](https://github.com/markup-carve/docling-carve/pull/48), [#54](https://github.com/markup-carve/docling-carve/pull/54)).
+- Serialization spans and the report's provenance name the text runs of inline groups, with the role `inline-text` ([#48](https://github.com/markup-carve/docling-carve/pull/48)).
+
+**Full Changelog**: https://github.com/markup-carve/docling-carve/compare/0.2.2...0.2.3
+
 ## [0.2.2] - 2026-12-19
 
 Docling exports are written by the Carve 0.2.3 native writer, and the native module picks up fixes for five security advisories across two dependencies.
